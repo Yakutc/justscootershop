@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { categories } from './public/shared.mjs';
+import { error, listingBodyLimit, photoUrls, productPayload } from './listing.mjs';
 import { demoItems } from './demo.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -21,7 +21,6 @@ if (!/^\/[a-z][a-z0-9-]{2,63}$/.test(adminPath) || ['/style', '/media', '/api', 
 if (password && password.length < 16) throw new Error('JSS_ADMIN_PASSWORD must contain at least 16 characters');
 
 const sessionSeconds = 8 * 60 * 60;
-const uploadLimit = 3 * 1024 * 1024;
 const sha = (value) => createHash('sha256').update(value).digest();
 const expectedPassword = sha(password);
 mkdirSync(storage, { recursive: true, mode: 0o700 });
@@ -35,20 +34,21 @@ db.exec(`
     telegram TEXT NOT NULL, image_type TEXT, image BLOB,
     published INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS listing_photo (
+    listing_id TEXT NOT NULL REFERENCES listing(id), position INTEGER NOT NULL,
+    image_type TEXT NOT NULL, image BLOB NOT NULL,
+    PRIMARY KEY (listing_id, position)
+  );
   CREATE TABLE IF NOT EXISTS session (token TEXT PRIMARY KEY, expires INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS login_attempt (tried INTEGER NOT NULL);
 `);
 const images = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 const fileTypes = { ...images, '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8' };
-const assets = new Set(['/style.css', '/shop.mjs', '/shared.mjs', '/media/mark.svg', '/media/wheel.webp', '/media/deck.webp', '/media/fork.webp', '/media/clamp.webp']);
+const assets = new Set(['/style.css', '/shop.mjs', '/shared.mjs', '/photo.mjs', '/media/mark.svg', '/media/wheel.webp', '/media/deck.webp', '/media/fork.webp', '/media/clamp.webp']);
 
 function reply(res, status, value, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
   res.end(JSON.stringify(value));
-}
-
-function error(status, message, field) {
-  throw Object.assign(new Error(message), { status, field });
 }
 
 async function readJson(req, limit) {
@@ -84,50 +84,16 @@ function cookie(value, age) {
   return `jss_session=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
 }
 
-function productPayload(data) {
-  function field(key, label, max, required = false) {
-    const value = typeof data[key] === 'string' ? data[key].trim() : '';
-    if (required && !value) error(400, label, key);
-    if (value.length > max) error(400, 'Максимум ' + max + ' символов.', key);
-    return value;
-  }
-  const title = field('title', 'Введите название детали.', 100, true);
-  const category = field('category', 'Выберите категорию.', 20, true);
-  if (!Object.hasOwn(categories, category)) error(400, 'Выберите категорию из списка.', 'category');
-  const spec = field('spec', '', 100);
-  const description = field('description', 'Добавьте состояние или описание детали.', 1500, true);
-  const rawPrice = field('price', 'Введите цену в рублях.', 7, true);
-  if (!/^\d{1,7}$/.test(rawPrice) || Number(rawPrice) < 1) error(400, 'Укажите целую цену от 1 до 9 999 999 ₽.', 'price');
-  let telegram = field('telegram', '', 200);
-  if (telegram) {
-    if (!/^https:\/\/t\.me\/[a-z0-9_]{5,32}(?:\/[1-9]\d{0,14})?\/?$/i.test(telegram)) {
-      error(400, 'Вставьте ссылку https://t.me/имя или https://t.me/канал/123.', 'telegram');
-    }
-    telegram = telegram.replace(/\/$/, '');
-  }
-  let image = null;
-  let imageType = null;
-  if (data.photo) {
-    if (typeof data.photo !== 'string' || data.photo.length > Math.ceil(uploadLimit / 3) * 4 + 30) error(413, 'Загрузите фото до 3 МБ.', 'photo');
-    const match = data.photo.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
-    if (!match) error(400, 'Поддерживаются JPG, PNG и WebP.', 'photo');
-    image = Buffer.from(match[2], 'base64');
-    imageType = match[1];
-    const valid = {
-      'image/jpeg': image.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])),
-      'image/png': image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
-      'image/webp': image.subarray(0, 4).toString() === 'RIFF' && image.subarray(8, 12).toString() === 'WEBP'
-    };
-    if (!valid[imageType] || !image.length || image.length > uploadLimit) error(400, 'Выберите корректное фото до 3 МБ.', 'photo');
-  }
-  return { title, category, spec, description, price: Number(rawPrice), telegram, imageType, image };
-}
-
 function listProducts() {
   const rows = db.prepare(`SELECT id, title, category, spec, description, price, telegram,
-   CASE WHEN image IS NULL THEN '' ELSE '/uploads/' || id END AS image
+   image IS NOT NULL AS has_image,
+   (SELECT count(*) FROM listing_photo WHERE listing_id = listing.id) AS extra_photos
    FROM listing WHERE published = 1 ORDER BY created DESC, rowid DESC`).all();
-  return { items: rows.length || !demo ? rows : demoItems, demo: demo && !rows.length };
+  const items = rows.map(({ has_image, extra_photos, ...item }) => {
+    const images = photoUrls(item.id, has_image + extra_photos);
+    return { ...item, image: images[0] || '', images };
+  });
+  return { items: items.length || !demo ? items : demoItems, demo: demo && !items.length };
 }
 
 async function api(req, res, path) {
@@ -164,12 +130,25 @@ async function api(req, res, path) {
     return reply(res, 200, { items: items.slice(0, 12), hasNext: items.length > 12 });
   }
   if (req.method === 'POST' && action === 'publish') {
-    const body = await readJson(req, Math.ceil(uploadLimit / 3) * 4 + 8192);
+    const body = await readJson(req, listingBodyLimit);
     if (typeof body.id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.id)) error(400, 'Обновите страницу и попробуйте ещё раз.');
-    const item = productPayload(body);
-    db.prepare(`INSERT INTO listing (id, title, category, spec, description, price, telegram, image_type, image, created)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
-      .run(body.id, item.title, item.category, item.spec, item.description, item.price, item.telegram, item.imageType, item.image, Date.now());
+    const { listing, photos } = productPayload(body);
+    const cover = photos[0];
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const saved = db.prepare(`INSERT INTO listing (id, title, category, spec, description, price, telegram, image_type, image, created)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
+        .run(body.id, listing.title, listing.category, listing.spec, listing.description, listing.price, listing.telegram,
+          cover?.type ?? null, cover?.bytes ?? null, Date.now());
+      if (saved.changes && photos.length > 1) {
+        const insert = db.prepare('INSERT INTO listing_photo (listing_id, position, image_type, image) VALUES (?, ?, ?, ?)');
+        for (const [index, { bytes, type }] of photos.slice(1).entries()) insert.run(body.id, index + 2, type, bytes);
+      }
+      db.exec('COMMIT');
+    } catch (issue) {
+      db.exec('ROLLBACK');
+      throw issue;
+    }
     return reply(res, 201, { id: body.id });
   }
   if (req.method === 'POST' && (action === 'hide' || action === 'restore')) {
@@ -186,16 +165,21 @@ const server = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+  const policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+  res.setHeader('Content-Security-Policy', policy);
   try {
     const { pathname: path } = new URL(req.url, 'http://local');
     if (path.startsWith('/api/') || ['login', 'logout', 'session', 'list', 'publish', 'hide', 'restore'].some((key) => path === adminPath + '/' + key)) {
       return await api(req, res, path);
     }
     if (!['GET', 'HEAD'].includes(req.method)) error(405, 'Метод не поддерживается.');
-    const upload = path.match(/^\/uploads\/([0-9a-f-]{36})$/);
+    const upload = path.match(/^\/uploads\/([0-9a-f-]{36})(?:\/([2-5]))?$/);
     if (upload) {
-      const row = db.prepare('SELECT image, image_type FROM listing WHERE id = ? AND published = 1').get(upload[1]);
+      const row = upload[2]
+        ? db.prepare(`SELECT photo.image, photo.image_type FROM listing_photo AS photo
+          JOIN listing ON listing.id = photo.listing_id
+          WHERE listing.id = ? AND listing.published = 1 AND photo.position = ?`).get(upload[1], Number(upload[2]))
+        : db.prepare('SELECT image, image_type FROM listing WHERE id = ? AND published = 1').get(upload[1]);
       if (!row?.image) error(404, 'Фото не найдено.');
       res.writeHead(200, { 'Content-Type': row.image_type, 'Content-Length': row.image.length, 'Cache-Control': 'public, max-age=300' });
       return res.end(req.method === 'HEAD' ? undefined : row.image);
@@ -203,7 +187,10 @@ const server = createServer(async (req, res) => {
     const filename = path === '/' ? '/index.html' : path === adminPath ? '/admin.html' : path === adminPath + '/client.mjs' ? '/admin.mjs' : assets.has(path) ? path : null;
     if (!filename) error(404, 'Страница не найдена.');
     let body = await readFile(resolve(root, 'public', '.' + filename));
-    if (filename === '/admin.html') body = Buffer.from(body.toString().replace('ADMIN_CLIENT', adminPath + '/client.mjs'));
+    if (filename === '/admin.html') {
+      res.setHeader('Content-Security-Policy', policy.replace('data:;', 'data: blob:;'));
+      body = Buffer.from(body.toString().replace('ADMIN_CLIENT', adminPath + '/client.mjs'));
+    }
     if (path.startsWith(adminPath)) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.writeHead(200, { 'Content-Type': fileTypes[extname(filename)], 'Content-Length': body.length, 'Cache-Control': filename.endsWith('.html') ? 'no-store' : 'public, max-age=300' });
     res.end(req.method === 'HEAD' ? undefined : body);

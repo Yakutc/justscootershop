@@ -30,18 +30,57 @@ function commitFilters() {
   render();
 }
 
-function media(item) {
-  if (!item.image) return node('span', 'image-placeholder', 'Фото пока нет');
+function itemPhotos(item) {
+  return item.images || (item.image ? [item.image] : []);
+}
+
+function media(src, alt = '') {
+  if (!src) return node('span', 'image-placeholder', 'Фото пока нет');
   const img = node('img');
-  img.src = item.image;
-  img.alt = '';
+  img.src = src;
+  img.alt = alt;
   img.loading = 'lazy';
   img.onerror = () => img.replaceWith(node('span', 'image-placeholder', 'Фото недоступно'));
   return img;
 }
 
+let galleryIndex = 0;
+let galleryPhotos = [];
+
+function showPhoto(itemTitle, index) {
+  galleryIndex = index;
+  const src = galleryPhotos[index];
+  const photo = media(src, itemTitle + ' — фото ' + (index + 1));
+  if (src) photo.loading = 'eager';
+  $('detail-media').replaceChildren(photo);
+  $('gallery-full').href = src || '/';
+  $('gallery-position').textContent = (index + 1) + ' / ' + galleryPhotos.length;
+  for (const [position, button] of Array.from($('gallery-thumbs').children).entries()) {
+    button.setAttribute('aria-pressed', String(index === position));
+  }
+}
+
 function details(item) {
-  $('detail-media').replaceChildren(media(item));
+  galleryPhotos = itemPhotos(item);
+  $('detail-gallery').hidden = !galleryPhotos.length;
+  $('gallery-thumbs').hidden = galleryPhotos.length < 2;
+  $('gallery-position').hidden = galleryPhotos.length < 2;
+  dialog.classList.toggle('has-photos', Boolean(galleryPhotos.length));
+  $('detail-gallery').classList.toggle('demo-photo', Boolean(item.demo));
+  $('gallery-thumbs').replaceChildren(...galleryPhotos.map((src, index) => {
+    const button = node('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Фото ' + (index + 1));
+    const thumbnail = node('img');
+    thumbnail.src = src;
+    thumbnail.alt = '';
+    thumbnail.loading = 'lazy';
+    thumbnail.onerror = () => { thumbnail.hidden = true; };
+    button.append(node('span', '', String(index + 1)), thumbnail);
+    button.addEventListener('click', () => showPhoto(item.title, index));
+    return button;
+  }));
+  showPhoto(item.title, 0);
   $('detail-title').textContent = item.title;
   $('detail-category').textContent = categories[item.category] + (item.demo ? ' · Пример' : '');
   $('detail-price').textContent = rubles(item.price);
@@ -54,8 +93,10 @@ function details(item) {
 
 function card(item) {
   const article = node('article', 'product');
-  const cover = node('div', 'product-cover');
-  cover.append(media(item));
+  const photos = itemPhotos(item);
+  const cover = node('div', 'product-cover' + (item.demo ? ' demo-photo' : ''));
+  cover.append(media(photos[0]));
+  if (photos.length > 1) cover.append(node('span', 'product-photo-count', photos.length + ' фото'));
   const body = node('div', 'product-body');
   body.append(node('p', 'item-category', categories[item.category]), node('h3', '', item.title), node('p', 'product-spec', item.spec));
   const bottom = node('div', 'product-bottom');
@@ -136,6 +177,12 @@ $('more').addEventListener('click', () => {
   products.children[firstNew]?.querySelector('button').focus();
 });
 dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+dialog.addEventListener('keydown', (event) => {
+  if (galleryPhotos.length < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  const next = (galleryIndex + (event.key === 'ArrowLeft' ? -1 : 1) + galleryPhotos.length) % galleryPhotos.length;
+  showPhoto($('detail-title').textContent, next);
+});
 window.addEventListener('popstate', () => { readFilters(); renderFilters(); render(); });
 
 const specimens = {

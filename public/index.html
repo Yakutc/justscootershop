@@ -7,8 +7,8 @@
   <meta name="description" content="Каталог запчастей для трюковых самокатов Just Scooter Shop. Колёса, зажимы, вилки, деки и другие комплектующие.">
   <title>JUST SCOOTER SHOP — запчасти для трюковых самокатов</title>
   <link rel="icon" href="/media/mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/shop.mjs"></script>
+  <link rel="stylesheet" href="/style.css?gallery=1">
+  <script type="module" src="/shop.mjs?gallery=1"></script>
 </head>
 <body>
   <a class="skip" href="#catalog">Перейти к каталогу</a>
@@ -66,11 +66,28 @@
       </section>
     </div>
   </main>
-  <footer class="site-footer"><div class="wrap footer-inner"><a class="logo" href="/" aria-label="Just Scooter Shop — главная"><img src="/media/mark.svg" width="34" height="34" alt=""><span>JUST SCOOTER<span class="logo-shop">SHOP</span></span></a><a href="https://t.me/justscootershop" target="_blank" rel="noopener">@justscootershop</a></div></footer>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-inner">
+        <a class="logo" href="/" aria-label="Just Scooter Shop — главная"><img src="/media/mark.svg" width="34" height="34" alt=""><span>JUST SCOOTER<span class="logo-shop">SHOP</span></span></a>
+        <a href="https://t.me/justscootershop" target="_blank" rel="noopener">@justscootershop</a>
+      </div>
+      <p class="site-credit">Website made by yakutc <span aria-hidden="true">·</span> <a href="mailto:askfncs@gmail.com">askfncs@gmail.com</a> <span aria-hidden="true">·</span> <a href="https://t.me/askfncs" target="_blank" rel="noopener">For more · @askfncs</a></p>
+    </div>
+  </footer>
   <dialog id="details" aria-labelledby="detail-title">
     <div class="dialog-inner">
-      <form method="dialog" class="dialog-close"><button type="submit" class="icon-button" aria-label="Закрыть" title="Закрыть">×</button></form>
-      <div id="detail-media" class="detail-media"></div>
+      <form method="dialog" class="dialog-close"><button type="submit" class="icon-button" aria-label="Закрыть" title="Закрыть" autofocus>×</button></form>
+      <div id="detail-gallery" class="detail-gallery">
+        <div id="detail-media" class="detail-media"></div>
+        <div id="gallery-tools" class="gallery-tools">
+          <div id="gallery-thumbs" class="gallery-thumbs" role="group" aria-label="Снимки детали"></div>
+          <div class="gallery-actions">
+            <span id="gallery-position" role="status"></span>
+            <a id="gallery-full" href="/" target="_blank" rel="noopener">Открыть фото</a>
+          </div>
+        </div>
+      </div>
       <div class="detail-body">
         <p id="detail-category" class="item-category"></p><h2 id="detail-title"></h2>
         <p id="detail-price" class="price"></p><p id="detail-spec" class="product-spec"></p><p id="detail-description" class="description"></p>

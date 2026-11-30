@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Объявления — Just Scooter Shop</title>
   <link rel="icon" href="/media/mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/style.css">
-  <script type="module" src="ADMIN_CLIENT"></script>
+  <link rel="stylesheet" href="/style.css?gallery=1">
+  <script type="module" src="ADMIN_CLIENT?gallery=1"></script>
 </head>
 <body>
   <header class="site-header"><div class="wrap header-inner"><a class="logo" href="/" aria-label="На витрину"><img src="/media/mark.svg" width="36" height="36" alt=""><span>JUST SCOOTER<span class="logo-shop">SHOP</span></span></a><a class="button outline leave" href="/">На витрину</a></div></header>
@@ -33,7 +33,17 @@
         <label>Характеристики <input name="spec" maxlength="100" placeholder="Например, IHC · 8 STD"></label>
         <label>Описание и состояние <textarea name="description" rows="4" maxlength="1500" required placeholder="Укажите состояние и комплектацию"></textarea></label>
         <label>Ссылка на пост или контакт в Telegram <input name="telegram" type="url" maxlength="200" placeholder="https://t.me/justscootershop/123"></label>
-        <div class="field"><label for="photo">Фото</label><input id="photo" name="photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" aria-describedby="photo-format"><small id="photo-format">JPG, PNG или WebP до 3 МБ</small></div>
+        <div class="field photo-editor" role="group" aria-labelledby="photo-label">
+          <span id="photo-label" class="photo-label">Фотографии объявления</span>
+          <div class="photo-drop" id="photo-drop">
+            <input id="photo" class="sr-only" name="photo" type="file" accept=".jpg,.jpeg,.png,.webp,.avif,.heic,.heif" aria-describedby="photo-format photo-feedback" multiple>
+            <label for="photo" class="button outline">Добавить фото</label>
+            <small>Можно перетащить файлы сюда</small>
+          </div>
+          <small id="photo-format">До 5 фото по 25 МБ. HEIC откроется, если его поддерживает браузер.</small>
+          <p id="photo-feedback" class="photo-feedback feedback" role="status"></p>
+          <ol id="draft-photos" class="draft-photos" aria-label="Фотографии в объявлении"></ol>
+        </div>
         <p id="publish-feedback" class="feedback" role="status"></p>
         <button class="button primary" type="submit">Опубликовать</button>
       </form>

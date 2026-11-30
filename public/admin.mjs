@@ -1,4 +1,5 @@
-import { categories, node, request, rubles } from '/shared.mjs';
+import { categories, maxPhotos, node, request, rubles } from '/shared.mjs?gallery=1';
+import { readPhoto, preparePhoto } from '/photo.mjs';
 
 const $ = (id) => document.getElementById(id);
 const base = location.pathname;
@@ -9,6 +10,13 @@ const publishFeedback = $('publish-feedback');
 const listFeedback = $('list-feedback');
 const password = $('password');
 const panel = $('workspace');
+const photoInput = $('photo');
+const photoList = $('draft-photos');
+const photoFeedback = $('photo-feedback');
+const publishButton = publish.querySelector('[type=submit]');
+const draftPhotos = [];
+let readingPhotos = false;
+let publishing = false;
 let page = 0;
 let dirty = false;
 let listingId = crypto.randomUUID();
@@ -39,7 +47,7 @@ function post(action, data = {}) {
 function clearErrors(form) {
   for (const field of form.querySelectorAll('[aria-invalid]')) {
     field.removeAttribute('aria-invalid');
-    if (field.name === 'photo') field.setAttribute('aria-describedby', 'photo-format');
+    if (field.name === 'photo') field.setAttribute('aria-describedby', 'photo-format photo-feedback');
     else if (form === publish) field.removeAttribute('aria-describedby');
   }
 }
@@ -49,7 +57,7 @@ function showError(form, region, issue) {
   const field = form.elements[issue.field];
   if (field) {
     field.setAttribute('aria-invalid', 'true');
-    field.setAttribute('aria-describedby', field.name === 'photo' ? 'photo-format ' + region.id : region.id);
+    field.setAttribute('aria-describedby', field.name === 'photo' ? 'photo-format photo-feedback ' + region.id : region.id);
     field.focus();
   }
 }
@@ -119,10 +127,11 @@ window.addEventListener('beforeunload', (event) => {
 
 $('logout').addEventListener('click', () => guardLeave(async () => {
   const button = $('logout');
+  if (button.disabled || publishing || readingPhotos) return;
   button.disabled = true;
   try {
     await post('logout');
-    publish.reset();
+    resetDraft();
     dirty = false;
     message(publishFeedback);
     show(false);
@@ -134,44 +143,145 @@ $('logout').addEventListener('click', () => guardLeave(async () => {
 
 publish.addEventListener('input', () => { dirty = true; });
 
-function readPhoto(file) {
-  if (!file?.size) return Promise.resolve('');
-  if (file.size > 3 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    throw Object.assign(new Error('Выберите JPG, PNG или WebP до 3 МБ.'), { field: 'photo' });
-  }
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener('load', () => resolve(reader.result));
-    reader.addEventListener('error', () => reject(Object.assign(new Error('Не удалось прочитать фото. Выберите его заново.'), { field: 'photo' })));
-    reader.readAsDataURL(file);
-  });
+function resetDraft() {
+  publish.reset();
+  for (const { canvas } of draftPhotos) canvas.width = 0;
+  draftPhotos.length = 0;
+  renderPhotos();
+  message(photoFeedback);
 }
+
+function photoButton(label, title, action) {
+  const button = node('button', 'button outline', label);
+  button.type = 'button';
+  button.setAttribute('aria-label', label + ' — ' + title);
+  button.addEventListener('click', action);
+  return button;
+}
+
+function renderPhotos() {
+  photoList.replaceChildren(...draftPhotos.map((photo, index) => {
+    const row = node('li', 'draft-photo');
+    const preview = node('div', 'draft-preview');
+    const image = node('img');
+    image.src = photo.preview;
+    image.alt = '';
+    image.dataset.turn = photo.turns;
+    preview.append(image);
+    const body = node('div', 'draft-info');
+    body.append(node('p', 'draft-name', photo.name));
+    if (index === 0) body.append(node('small', 'draft-cover', 'Обложка каталога'));
+    const controls = node('div', 'draft-actions');
+    function rotate(direction) {
+      photo.turns = (photo.turns + direction + 4) % 4;
+      image.dataset.turn = photo.turns;
+      message(photoFeedback, photo.name + ' · поворот ' + photo.turns * 90 + '°');
+    }
+    controls.append(
+      photoButton('Влево', photo.name, () => rotate(-1)),
+      photoButton('Вправо', photo.name, () => rotate(1))
+    );
+    if (index !== 0) controls.append(photoButton('На обложку', photo.name, () => {
+      draftPhotos.splice(index, 1);
+      draftPhotos.unshift(photo);
+      renderPhotos();
+      photoList.querySelector('button').focus();
+      message(photoFeedback, 'Обложка — ' + photo.name);
+    }));
+    controls.append(photoButton('Убрать', photo.name, () => {
+      photo.canvas.width = 0;
+      draftPhotos.splice(index, 1);
+      renderPhotos();
+      (photoList.children[Math.min(index, draftPhotos.length - 1)]?.querySelector('button') || photoInput).focus();
+      message(photoFeedback, 'Убрано фото ' + photo.name);
+    }));
+    body.append(controls);
+    row.append(preview, body);
+    return row;
+  }));
+}
+
+async function addPhotos(files) {
+  if (!files.length || readingPhotos || publishing || $('logout').disabled) return;
+  const remaining = maxPhotos - draftPhotos.length;
+  const issues = [];
+  if (files.length > remaining) issues.push('Лимит — ' + maxPhotos + ' фото на объявление. Уберите один из кадров, чтобы добавить новый.');
+  readingPhotos = true;
+  photoInput.disabled = true;
+  publishButton.disabled = true;
+  photoList.inert = true;
+  $('logout').disabled = true;
+  message(photoFeedback, 'Открываем фото…');
+  for (const file of files.slice(0, remaining)) {
+    try {
+      draftPhotos.push(await readPhoto(file));
+      dirty = true;
+    } catch (issue) {
+      issues.push(file.name + ' — ' + issue.message);
+    }
+  }
+  renderPhotos();
+  readingPhotos = false;
+  photoInput.disabled = false;
+  publishButton.disabled = false;
+  photoList.inert = false;
+  $('logout').disabled = false;
+  message(photoFeedback, issues.join(' ') || 'Добавлено фото: ' + draftPhotos.length + ' из ' + maxPhotos, Boolean(issues.length));
+}
+
+photoInput.addEventListener('change', () => {
+  const files = Array.from(photoInput.files);
+  photoInput.value = '';
+  addPhotos(files);
+});
+$('photo-drop').addEventListener('dragover', (event) => {
+  if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+});
+$('photo-drop').addEventListener('drop', (event) => {
+  event.preventDefault();
+  addPhotos(Array.from(event.dataTransfer.files));
+});
 
 publish.addEventListener('submit', async (event) => {
   event.preventDefault();
-  const button = event.submitter;
-  if (button.disabled) return;
+  if (publishing || readingPhotos || $('logout').disabled) return;
   clearErrors(publish);
   const values = Object.fromEntries(new FormData(publish));
-  button.disabled = true;
+  delete values.photo;
+  publishing = true;
+  const controls = Array.from(publish.elements).filter((control) => !control.disabled);
+  for (const control of controls) control.disabled = true;
+  $('logout').disabled = true;
   publish.setAttribute('aria-busy', 'true');
-  message(publishFeedback, 'Публикуем объявление…');
+  message(publishFeedback, 'Подготавливаем фото…');
+  let issueToShow;
+  let published = false;
   try {
-    values.photo = await readPhoto(values.photo);
-    await post('publish', { ...values, id: listingId });
+    const photos = [];
+    for (const photo of draftPhotos) {
+      try { photos.push(await preparePhoto(photo)); }
+      catch (issue) { throw Object.assign(issue, { field: 'photo' }); }
+    }
+    message(publishFeedback, 'Публикуем объявление…');
+    await post('publish', { ...values, photos, id: listingId });
+    published = true;
     listingId = crypto.randomUUID();
-    publish.reset();
+    resetDraft();
     dirty = false;
     page = 0;
     message(publishFeedback, 'Объявление опубликовано. Оно уже в каталоге.');
     await loadList();
   } catch (issue) {
     if (issue.status === 401) sessionExpired();
-    else showError(publish, publishFeedback, issue);
+    else issueToShow = issue;
   } finally {
-    button.disabled = false;
+    publishing = false;
+    for (const control of controls) control.disabled = false;
+    $('logout').disabled = false;
     publish.removeAttribute('aria-busy');
   }
+  if (issueToShow) showError(publish, publishFeedback, issueToShow);
+  if (published) $('listing-title').focus();
 });
 
 async function loadList(announcement = '', focusId = '') {

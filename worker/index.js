@@ -1,8 +1,6 @@
 const admin = '/workbench';
 const sessionName = 'jss_session';
 const sessionSeconds = 8 * 60 * 60;
-const uploadLimit = 3 * 1024 * 1024;
-const photoTypes = { 'image/jpeg': [255, 216, 255], 'image/png': [137, 80, 78, 71, 13, 10, 26, 10], 'image/webp': [82, 73, 70, 70] };
 const staticTypes = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', mjs: 'text/javascript; charset=utf-8', webp: 'image/webp', svg: 'image/svg+xml' };
 const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
@@ -17,7 +15,6 @@ const initialCatalog = () => ({ listings: [], everPublished: false });
 const hex = (bytes) => Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('');
 const sha = async (value) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
 const randomToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
-const decode = (value) => Uint8Array.from(atob(value), x => x.charCodeAt(0));
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 function response(content, status, headers) {
@@ -25,9 +22,6 @@ function response(content, status, headers) {
 }
 function json(content, status = 200, headers = {}) {
   return response(JSON.stringify(content), status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
-}
-function error(status, message, field) {
-  throw Object.assign(new Error(message), { status, field });
 }
 async function readJson(request, limit) {
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') error(415, 'Ожидаются данные в формате JSON.');
@@ -114,46 +108,13 @@ async function login(request, env) {
   return json({ signedIn: true }, 200, { 'Set-Cookie': cookie(raw, sessionSeconds) });
 }
 
-function productPayload(data) {
-  function field(key, label, max, required = false) {
-    const value = typeof data[key] === 'string' ? data[key].trim() : '';
-    if (required && !value) error(400, label, key);
-    if (value.length > max) error(400, 'Максимум ' + max + ' символов.', key);
-    return value;
-  }
-  const title = field('title', 'Введите название детали.', 100, true);
-  const category = field('category', 'Выберите категорию.', 20, true);
-  if (!Object.hasOwn(categories, category)) error(400, 'Выберите категорию из списка.', 'category');
-  const spec = field('spec', '', 100);
-  const description = field('description', 'Добавьте состояние или описание детали.', 1500, true);
-  const rawPrice = field('price', 'Введите цену в рублях.', 7, true);
-  if (!/^\d{1,7}$/.test(rawPrice) || Number(rawPrice) < 1) error(400, 'Укажите целую цену от 1 до 9 999 999 ₽.', 'price');
-  let telegram = field('telegram', '', 200);
-  if (telegram) {
-    if (!/^https:\/\/t\.me\/[a-z0-9_]{5,32}(?:\/[1-9]\d{0,14})?\/?$/i.test(telegram)) error(400, 'Вставьте ссылку https://t.me/имя или https://t.me/канал/123.', 'telegram');
-    telegram = telegram.replace(/\/$/, '');
-  }
-  let photo;
-  let photoType;
-  if (data.photo) {
-    if (typeof data.photo !== 'string' || data.photo.length > Math.ceil(uploadLimit / 3) * 4 + 30) error(413, 'Загрузите фото до 3 МБ.', 'photo');
-    const match = data.photo.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
-    if (!match) error(400, 'Поддерживаются JPG, PNG и WebP.', 'photo');
-    photoType = match[1];
-    try { photo = decode(match[2]); } catch { error(400, 'Выберите корректное фото.', 'photo'); }
-    const valid = photoTypes[photoType].every((byte, i) => byte === photo[i]) &&
-      (photoType !== 'image/webp' || [87, 69, 66, 80].every((byte, i) => byte === photo[8 + i]));
-    if (!valid || photo.byteLength > uploadLimit) error(400, 'Выберите корректное фото до 3 МБ.', 'photo');
-  }
-  return { listing: { title, category, spec, description, price: Number(rawPrice), telegram }, photo, photoType };
-}
-
 async function catalog(store, demos) {
   const { value } = await readRecord(store, catalogKey, initialCatalog);
   if (demos && !value.everPublished) return json({ items: demoItems, demo: true });
-  const items = value.listings.filter((item) => item.published).map(({ photoKey, published, ...item }) => ({
-    ...item, image: photoKey ? '/uploads/' + item.id : ''
-  }));
+  const items = value.listings.filter((item) => item.published).map(({ photoKey, photoKeys, published, ...item }) => {
+    const images = photoUrls(item.id, photoKeys?.length ?? Number(Boolean(photoKey)));
+    return { ...item, image: images[0] || '', images };
+  });
   return json({ items, demo: false });
 }
 
@@ -177,20 +138,24 @@ async function adminApi(request, url, env) {
     return json({ signedIn: false }, 200, { 'Set-Cookie': cookie('', 0) });
   }
   if (request.method === 'POST' && action === 'publish') {
-    const input = await readJson(request, Math.ceil(uploadLimit / 3) * 4 + 8192);
+    const input = await readJson(request, listingBodyLimit);
     if (typeof input.id !== 'string' || !uuid.test(input.id)) error(400, 'Обновите страницу и попробуйте ещё раз.');
     const { value } = await readRecord(store, catalogKey, initialCatalog);
     if (value.listings.some((item) => item.id === input.id)) return json({ id: input.id }, 201);
-    const { listing, photo, photoType } = productPayload(input);
-    let photoKey;
-    if (photo) {
-      const digest = hex(await crypto.subtle.digest('SHA-256', photo));
-      photoKey = 'photos/' + input.id + '/' + digest;
-      await store.put(photoKey, photo, { httpMetadata: { contentType: photoType } });
+    const { listing, photos } = productPayload(input);
+    const photoKeys = [];
+    for (const { bytes, type } of photos) {
+      const digest = hex(await crypto.subtle.digest('SHA-256', bytes));
+      const key = 'photos/' + input.id + '/' + digest;
+      await store.put(key, bytes, {
+        onlyIf: { etagDoesNotMatch: '*' },
+        httpMetadata: { contentType: type }
+      });
+      photoKeys.push(key);
     }
     await updateRecord(store, catalogKey, initialCatalog, (record) => {
       if (record.listings.some((item) => item.id === input.id)) return null;
-      record.listings.unshift({ ...listing, id: input.id, published: 1, photoKey });
+      record.listings.unshift({ ...listing, id: input.id, published: 1, photoKey: photoKeys[0], photoKeys });
       record.everPublished = true;
     });
     return json({ id: input.id }, 201);
@@ -218,7 +183,8 @@ function staticAsset(request, path) {
   return response(request.method === 'HEAD' ? null : body, 200, {
     'Content-Type': staticTypes[extension],
     'Cache-Control': extension === 'html' ? 'no-store' : 'public, max-age=300',
-    ...(privateRoute ? { 'X-Robots-Tag': 'noindex, nofollow' } : {})
+    ...(privateRoute ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}),
+    ...(path === admin ? { 'Content-Security-Policy': securityHeaders['Content-Security-Policy'].replace('data:;', 'data: blob:;') } : {})
   });
 }
 
@@ -231,10 +197,13 @@ export default {
       if (path.startsWith(admin + '/') && path !== admin + '/client.mjs') return await adminApi(request, url, env);
       if (!['GET', 'HEAD'].includes(request.method)) error(405, 'Метод не поддерживается.');
       if (path.startsWith('/uploads/')) {
+        const [, id, position] = path.match(/^\/uploads\/([0-9a-f-]{36})(?:\/([2-5]))?$/) || [];
+        if (!id) error(404, 'Фото не найдено.');
         const { value } = await readRecord(env.BUCKET, catalogKey, initialCatalog);
-        const listing = value.listings.find((item) => item.id === path.slice(9) && item.published);
-        if (!listing?.photoKey) error(404, 'Фото не найдено.');
-        const photo = request.method === 'HEAD' ? await env.BUCKET.head(listing.photoKey) : await env.BUCKET.get(listing.photoKey);
+        const listing = value.listings.find((item) => item.id === id && item.published);
+        const key = position ? listing?.photoKeys?.[Number(position) - 1] : listing?.photoKey;
+        if (!key) error(404, 'Фото не найдено.');
+        const photo = request.method === 'HEAD' ? await env.BUCKET.head(key) : await env.BUCKET.get(key);
         if (!photo) error(404, 'Фото не найдено.');
         return response(request.method === 'HEAD' ? null : photo.body, 200, { 'Content-Type': photo.httpMetadata.contentType, 'Cache-Control': 'public, max-age=300' });
       }

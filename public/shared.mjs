@@ -1,3 +1,6 @@
+export const maxPhotos = 5;
+export const galleryPhotoLimit = 1024 * 1024;
+
 export const categories = {
   wheels: 'Колёса', clamps: 'Зажимы', forks: 'Вилки', decks: 'Деки',
   bars: 'Рули', grips: 'Грипсы', other: 'Комплектующие'
