@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Объявления — Just Scooter Shop</title>
+  <link rel="icon" href="/media/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="ADMIN_CLIENT"></script>
+</head>
+<body>
+  <header class="site-header"><div class="wrap header-inner"><a class="logo" href="/" aria-label="На витрину"><img src="/media/mark.svg" width="36" height="36" alt=""><span>JUST SCOOTER<span class="logo-shop">SHOP</span></span></a><a class="button outline leave" href="/">На витрину</a></div></header>
+  <main class="admin">
+    <div class="admin-head"><h1 id="page-title">Вход в админку</h1><button id="logout" type="button" class="button outline" hidden>Выйти</button></div>
+    <p id="feedback" class="feedback" role="status">Проверяем вход…</p>
+    <form id="login" class="panel" novalidate hidden>
+      <label for="password">Пароль администратора</label>
+      <div class="password-field">
+        <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="160" aria-describedby="feedback">
+        <button id="reveal" class="button outline" type="button" aria-pressed="false">Показать пароль</button>
+      </div>
+      <button class="button primary" type="submit">Войти</button>
+    </form>
+    <section id="workspace" hidden>
+      <form id="publish" class="panel" novalidate>
+        <h2>Новое объявление</h2>
+        <label>Название <input name="title" maxlength="100" required placeholder="Например, Ethic DTC Legion V2"></label>
+        <div class="form-row">
+          <div class="field"><label for="category">Категория</label><select id="category" name="category" required><option value="">Выберите категорию</option></select></div>
+          <label>Цена, ₽ <input name="price" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="7" required placeholder="4500"></label>
+        </div>
+        <label>Характеристики <input name="spec" maxlength="100" placeholder="Например, IHC · 8 STD"></label>
+        <label>Описание и состояние <textarea name="description" rows="4" maxlength="1500" required placeholder="Укажите состояние и комплектацию"></textarea></label>
+        <label>Ссылка на пост или контакт в Telegram <input name="telegram" type="url" maxlength="200" placeholder="https://t.me/justscootershop/123"></label>
+        <div class="field"><label for="photo">Фото</label><input id="photo" name="photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" aria-describedby="photo-format"><small id="photo-format">JPG, PNG или WebP до 3 МБ</small></div>
+        <p id="publish-feedback" class="feedback" role="status"></p>
+        <button class="button primary" type="submit">Опубликовать</button>
+      </form>
+      <section class="panel" aria-labelledby="listing-title">
+        <h2 id="listing-title" tabindex="-1">Объявления</h2>
+        <p id="list-feedback" class="feedback" role="status"></p>
+        <ul id="admin-list" class="admin-list"></ul>
+        <div class="admin-head"><button id="prev" type="button" class="button outline" hidden>Назад</button><button id="next" type="button" class="button outline" hidden>Дальше</button></div>
+      </section>
+    </section>
+  </main>
+  <dialog id="leave-confirm" aria-labelledby="leave-title">
+    <div class="detail-body">
+      <h2 id="leave-title">Уйти со страницы?</h2>
+      <p class="description">Данные нового объявления будут потеряны.</p>
+      <form method="dialog" class="admin-head">
+        <button type="submit" class="button outline" value="cancel" autofocus>Остаться</button>
+        <button type="submit" class="button primary" value="leave">Уйти</button>
+      </form>
+    </div>
+  </dialog>
+</body>
+</html>

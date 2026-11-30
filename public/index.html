@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090e18">
+  <meta name="description" content="Каталог запчастей для трюковых самокатов Just Scooter Shop. Колёса, зажимы, вилки, деки и другие комплектующие.">
+  <title>JUST SCOOTER SHOP — запчасти для трюковых самокатов</title>
+  <link rel="icon" href="/media/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/shop.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#catalog">Перейти к каталогу</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="logo" href="/" aria-label="Just Scooter Shop — главная"><img src="/media/mark.svg" width="36" height="36" alt=""><span>JUST SCOOTER<span class="logo-shop">SHOP</span></span></a>
+      <nav class="head-links" aria-label="Основное меню"><a href="#catalog">Каталог</a><a href="#order">Как заказать</a></nav>
+      <a class="button outline telegram" href="https://t.me/justscootershop" target="_blank" rel="noopener"><span class="icon plane" aria-hidden="true"></span>Telegram</a>
+    </div>
+  </header>
+  <main>
+    <div class="wrap">
+      <section class="hero" aria-labelledby="headline">
+        <div class="flat-lay" aria-hidden="true">
+          <div class="work-mat"></div>
+          <img class="lay-deck" src="/media/deck.webp" alt="">
+          <img class="lay-fork" src="/media/fork.webp" alt="">
+          <img class="lay-wheel" src="/media/wheel.webp" alt="" width="720" height="425" fetchpriority="high">
+          <img class="lay-clamp" src="/media/clamp.webp" alt="">
+        </div>
+        <div class="hero-copy">
+          <div class="eyebrow"><span></span> ЗАПЧАСТИ ДЛЯ ТРЮКОВЫХ САМОКАТОВ</div>
+          <h1 id="headline">СОБЕРИ<br>СВОЙ <em>СЕТАП</em></h1>
+          <p>Колёса, деки, вилки и другие детали<br class="desktop-break"> для твоего трюкового самоката.</p>
+          <a class="button primary" href="#catalog">Смотреть каталог</a>
+        </div>
+      </section>
+      <section id="catalog" class="catalog" aria-labelledby="catalog-title">
+        <div class="catalog-heading">
+          <div><h2 id="catalog-title">Каталог</h2><p id="catalog-caption">Б/у запчасти и комплектующие</p></div>
+          <div class="search"><span class="icon magnify" aria-hidden="true"></span><input id="query" type="search" aria-label="Поиск по каталогу" placeholder="Поиск по каталогу" maxlength="100"><button id="clear" class="icon-button" aria-label="Очистить поиск" title="Очистить поиск" hidden>×</button></div>
+        </div>
+        <div class="catalog-controls">
+          <div id="filters" class="filters" aria-label="Категории"></div>
+          <label class="sr-only" for="sort">Сортировка</label>
+          <select id="sort"><option value="recent">Сначала новые</option><option value="low">Сначала дешевле</option><option value="high">Сначала дороже</option></select>
+        </div>
+        <p id="status" class="results" role="status">Загружаем каталог…</p>
+        <button id="retry" class="button outline" type="button" hidden>Повторить загрузку</button>
+        <div id="products" class="products"></div>
+        <button id="more" class="button outline more" type="button" hidden>Показать ещё</button>
+        <noscript>Включите JavaScript, чтобы пользоваться каталогом.</noscript>
+      </section>
+      <section id="order" class="order" aria-labelledby="order-title">
+        <div><h2 id="order-title">Как заказать</h2><p>Выбери деталь и уточни наличие, состояние и доставку у администратора в Telegram. Объявления об обмене и продаже публикуем в канале.</p></div>
+        <a class="button outline" href="https://t.me/JSS_Admin" target="_blank" rel="noopener"><span class="icon plane" aria-hidden="true"></span>Написать администратору</a>
+      </section>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-inner"><a class="logo" href="/" aria-label="Just Scooter Shop — главная"><img src="/media/mark.svg" width="34" height="34" alt=""><span>JUST SCOOTER<span class="logo-shop">SHOP</span></span></a><a href="https://t.me/justscootershop" target="_blank" rel="noopener">@justscootershop</a></div></footer>
+  <dialog id="details" aria-labelledby="detail-title">
+    <div class="dialog-inner">
+      <form method="dialog" class="dialog-close"><button type="submit" class="icon-button" aria-label="Закрыть" title="Закрыть">×</button></form>
+      <div id="detail-media" class="detail-media"></div>
+      <div class="detail-body">
+        <p id="detail-category" class="item-category"></p><h2 id="detail-title"></h2>
+        <p id="detail-price" class="price"></p><p id="detail-description" class="description"></p>
+        <a id="detail-link" class="button primary" href="https://t.me/justscootershop" target="_blank" rel="noopener"><span class="icon plane" aria-hidden="true"></span><span id="detail-action">Открыть в Telegram</span></a>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "just-scooter-shop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node --check worker/index.js && node --check public/admin.mjs && node --check public/shop.mjs && node --check server.mjs && node --check worker/storage.js && node --check scripts/build.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
