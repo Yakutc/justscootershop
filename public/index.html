@@ -22,23 +22,31 @@
   <main>
     <div class="wrap">
       <section class="hero" aria-labelledby="headline">
-        <div class="flat-lay" aria-hidden="true">
-          <div class="work-mat"></div>
-          <img class="lay-deck" src="/media/deck.webp" alt="">
-          <img class="lay-fork" src="/media/fork.webp" alt="">
-          <img class="lay-wheel" src="/media/wheel.webp" alt="" width="720" height="425" fetchpriority="high">
-          <img class="lay-clamp" src="/media/clamp.webp" alt="">
-        </div>
         <div class="hero-copy">
-          <div class="eyebrow"><span></span> ЗАПЧАСТИ ДЛЯ ТРЮКОВЫХ САМОКАТОВ</div>
-          <h1 id="headline">СОБЕРИ<br>СВОЙ <em>СЕТАП</em></h1>
-          <p>Колёса, деки, вилки и другие детали<br class="desktop-break"> для твоего трюкового самоката.</p>
-          <a class="button primary" href="#catalog">Смотреть каталог</a>
+          <p class="eyebrow">Магазин б/у запчастей</p>
+          <h1 id="headline">Железо<br><em>для трюков.</em></h1>
+          <p class="hero-intro">Детали для трюковых самокатов.<br>Подбери железо под свой сетап.</p>
+          <a class="button primary" href="#catalog">Смотреть каталог <span class="catalog-arrow" aria-hidden="true"></span></a>
+        </div>
+        <div class="specimen" aria-label="Обзор моделей деталей">
+          <div class="specimen-frame">
+            <div class="target-rings" aria-hidden="true"></div>
+            <img id="specimen-photo" src="/media/wheel.webp" alt="Пара колёс Root Industries Lotus" width="720" height="425" fetchpriority="high">
+            <div class="plate"><span id="specimen-series">ROOT INDUSTRIES</span><strong id="specimen-model">Lotus</strong></div>
+            <span class="measure" id="specimen-spec">110 × 24 мм</span>
+          </div>
+          <div class="specimen-picker" aria-label="Выбрать деталь">
+            <button type="button" data-part="wheels" aria-pressed="true">Колёса</button>
+            <button type="button" data-part="decks" aria-pressed="false">Дека</button>
+            <button type="button" data-part="forks" aria-pressed="false">Вилка</button>
+            <button type="button" data-part="clamps" aria-pressed="false">Зажим</button>
+          </div>
+          <span id="specimen-announcement" class="sr-only" role="status"></span>
         </div>
       </section>
       <section id="catalog" class="catalog" aria-labelledby="catalog-title">
         <div class="catalog-heading">
-          <div><h2 id="catalog-title">Каталог</h2><p id="catalog-caption">Б/у запчасти и комплектующие</p></div>
+          <div><h2 id="catalog-title">Каталог деталей</h2><p id="catalog-caption">Б/у запчасти и комплектующие</p></div>
           <div class="search"><span class="icon magnify" aria-hidden="true"></span><input id="query" type="search" aria-label="Поиск по каталогу" placeholder="Поиск по каталогу" maxlength="100"><button id="clear" class="icon-button" aria-label="Очистить поиск" title="Очистить поиск" hidden>×</button></div>
         </div>
         <div class="catalog-controls">
@@ -65,7 +73,7 @@
       <div id="detail-media" class="detail-media"></div>
       <div class="detail-body">
         <p id="detail-category" class="item-category"></p><h2 id="detail-title"></h2>
-        <p id="detail-price" class="price"></p><p id="detail-description" class="description"></p>
+        <p id="detail-price" class="price"></p><p id="detail-spec" class="product-spec"></p><p id="detail-description" class="description"></p>
         <a id="detail-link" class="button primary" href="https://t.me/justscootershop" target="_blank" rel="noopener"><span class="icon plane" aria-hidden="true"></span><span id="detail-action">Открыть в Telegram</span></a>
       </div>
     </div>

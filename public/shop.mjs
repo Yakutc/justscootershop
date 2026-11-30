@@ -45,6 +45,7 @@ function details(item) {
   $('detail-title').textContent = item.title;
   $('detail-category').textContent = categories[item.category] + (item.demo ? ' · Пример' : '');
   $('detail-price').textContent = rubles(item.price);
+  $('detail-spec').textContent = item.spec;
   $('detail-description').textContent = item.demo ? item.description + ' Это пример оформления объявления.' : item.description;
   $('detail-link').href = item.telegram || (item.demo ? channel : 'https://t.me/JSS_Admin');
   $('detail-action').textContent = item.telegram ? 'Открыть в Telegram' : item.demo ? 'Канал магазина' : 'Написать администратору';
@@ -136,3 +137,26 @@ $('more').addEventListener('click', () => {
 });
 dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
 window.addEventListener('popstate', () => { readFilters(); renderFilters(); render(); });
+
+const specimens = {
+  wheels: ['Root Industries', 'Lotus', '110 × 24 мм', 'wheel', 'Пара колёс'],
+  decks: ['Ethic DTC', 'Erawan V2', '8 STD', 'deck', 'Дека'],
+  forks: ['Ethic DTC', 'Legion V2', 'IHC · 8 STD', 'fork', 'Вилка'],
+  clamps: ['Root Industries', 'AIR SCS', 'SCS · 4 болта', 'clamp', 'Зажим'],
+};
+
+for (const button of document.querySelectorAll('[data-part]')) {
+  button.addEventListener('click', () => {
+    const [brand, model, spec, file, label] = specimens[button.dataset.part];
+    const photo = $('specimen-photo');
+    photo.src = '/media/' + file + '.webp';
+    photo.alt = [label, brand, model].join(' ');
+    $('specimen-series').textContent = brand;
+    $('specimen-model').textContent = model;
+    $('specimen-spec').textContent = spec;
+    $('specimen-announcement').textContent = [brand, model, spec].join(', ');
+    for (const other of button.parentElement.children) {
+      other.setAttribute('aria-pressed', String(other === button));
+    }
+  });
+}
