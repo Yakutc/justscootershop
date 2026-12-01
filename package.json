@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "check": "node --check worker/index.js && node --check public/admin.mjs && node --check public/shop.mjs && node --check server.mjs && node --check worker/storage.js && node --check scripts/build.mjs && node --check public/photo.mjs && node --check listing.mjs",
+    "check": "node --check worker/index.js && node --check public/admin.mjs && node --check public/shop.mjs && node --check server.mjs && node --check worker/storage.js && node --check scripts/build.mjs && node --check public/photo.mjs && node --check listing.mjs && node --check part-page.mjs && node --check public/part.mjs",
     "start": "node --env-file-if-exists=.env server.mjs"
   },
   "engines": {

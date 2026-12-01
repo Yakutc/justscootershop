@@ -5,7 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { error, listingBodyLimit, photoUrls, productPayload } from './listing.mjs';
+import { error, listingBodyLimit, photoUrls, productPayload, publicListing, verifyRevision } from './listing.mjs';
+import { partPath, renderPart } from './part-page.mjs';
 import { demoItems } from './demo.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -39,12 +40,15 @@ db.exec(`
     image_type TEXT NOT NULL, image BLOB NOT NULL,
     PRIMARY KEY (listing_id, position)
   );
+  CREATE TABLE IF NOT EXISTS listing_details (
+    listing_id TEXT PRIMARY KEY REFERENCES listing(id), metadata TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS session (token TEXT PRIMARY KEY, expires INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS login_attempt (tried INTEGER NOT NULL);
 `);
 const images = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 const fileTypes = { ...images, '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8' };
-const assets = new Set(['/style.css', '/shop.mjs', '/shared.mjs', '/photo.mjs', '/media/mark.svg', '/media/wheel.webp', '/media/deck.webp', '/media/fork.webp', '/media/clamp.webp']);
+const assets = new Set(['/style.css', '/shop.mjs', '/shared.mjs', '/photo.mjs', '/part.mjs', '/media/mark.svg', '/media/wheel.webp', '/media/deck.webp', '/media/fork.webp', '/media/clamp.webp']);
 
 function reply(res, status, value, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
@@ -84,16 +88,86 @@ function cookie(value, age) {
   return `jss_session=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
 }
 
+const listingFields = `SELECT listing.id, title, category, spec, description, price, telegram, published, metadata,
+  image IS NOT NULL AS has_image,
+  (SELECT count(*) FROM listing_photo WHERE listing_id = listing.id) AS extra_photos
+  FROM listing LEFT JOIN listing_details ON listing_details.listing_id = listing.id`;
+
+function listingRecord(row) {
+  const { metadata, has_image, extra_photos, ...fields } = row;
+  return { ...fields, ...JSON.parse(metadata ?? '{}'), photoCount: has_image + extra_photos };
+}
+
 function listProducts() {
-  const rows = db.prepare(`SELECT id, title, category, spec, description, price, telegram,
-   image IS NOT NULL AS has_image,
-   (SELECT count(*) FROM listing_photo WHERE listing_id = listing.id) AS extra_photos
-   FROM listing WHERE published = 1 ORDER BY created DESC, rowid DESC`).all();
-  const items = rows.map(({ has_image, extra_photos, ...item }) => {
-    const images = photoUrls(item.id, has_image + extra_photos);
-    return { ...item, image: images[0] || '', images };
+  const rows = db.prepare(listingFields + ' WHERE published = 1 ORDER BY created DESC, listing.rowid DESC').all();
+  const items = rows.map((row) => {
+    const item = listingRecord(row);
+    return publicListing(item, item.photoCount);
   });
   return { items: items.length || !demo ? items : demoItems, demo: demo && !items.length };
+}
+
+const photoPath = /^([0-9a-f-]{36})(?:\/([2-5]))?$/;
+
+function readListingPhoto(id, position, privatePhoto = false) {
+  const visibility = privatePhoto ? '' : ' AND listing.published = 1';
+  return position === 1
+    ? db.prepare('SELECT image, image_type FROM listing WHERE id = ?' + visibility).get(id)
+    : db.prepare(`SELECT photo.image, photo.image_type FROM listing_photo AS photo
+      JOIN listing ON listing.id = photo.listing_id WHERE listing.id = ? AND photo.position = ?` + visibility).get(id, position);
+}
+
+function sendPhoto(req, res, path, privatePhoto = false) {
+  const [, id, position] = path.match(photoPath) || [];
+  const row = id && readListingPhoto(id, Number(position || 1), privatePhoto);
+  if (!row?.image) error(404, 'Фото не найдено.');
+  res.writeHead(200, {
+    'Content-Type': row.image_type, 'Content-Length': row.image.length,
+    'Cache-Control': privatePhoto ? 'no-store' : 'public, max-age=300'
+  });
+  return res.end(req.method === 'HEAD' ? undefined : row.image);
+}
+
+function saveListing(body, editing) {
+  if (typeof body.id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.id)) error(400, 'Обновите страницу и попробуйте ещё раз.');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const previous = db.prepare(listingFields + ' WHERE listing.id = ?').get(body.id);
+    const prior = previous && listingRecord(previous);
+    if (editing) verifyRevision(body, prior);
+    else if (prior) {
+      db.exec('COMMIT');
+      return;
+    }
+    const { listing, photos } = productPayload(body, editing ? prior.photoCount : 0);
+    const gallery = photos.map(({ index, bytes, type }) => {
+      if (index === undefined) return { bytes, type };
+      const stored = readListingPhoto(body.id, index + 1, true);
+      return { bytes: stored.image, type: stored.image_type };
+    });
+    const [cover, ...rest] = gallery;
+    const values = [listing.title, listing.category, listing.spec, listing.description, listing.price, listing.telegram,
+      cover?.type ?? null, cover?.bytes ?? null];
+    if (editing) {
+      db.prepare(`UPDATE listing SET title = ?, category = ?, spec = ?, description = ?, price = ?, telegram = ?,
+        image_type = ?, image = ? WHERE id = ?`).run(...values, body.id);
+      db.prepare('DELETE FROM listing_photo WHERE listing_id = ?').run(body.id);
+    } else {
+      db.prepare(`INSERT INTO listing (title, category, spec, description, price, telegram, image_type, image, id, created)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, body.id, Date.now());
+    }
+    const insert = db.prepare('INSERT INTO listing_photo (listing_id, position, image_type, image) VALUES (?, ?, ?, ?)');
+    for (const [index, { bytes, type }] of rest.entries()) insert.run(body.id, index + 2, type, bytes);
+    const { status, condition, contents, compatibility } = listing;
+    const metadata = { status, condition, contents, compatibility, captions: photos.map((photo) => photo.caption || ''),
+      revision: editing ? body.revision + 1 : 0 };
+    db.prepare(`INSERT INTO listing_details VALUES (?, ?)
+      ON CONFLICT(listing_id) DO UPDATE SET metadata = excluded.metadata`).run(body.id, JSON.stringify(metadata));
+    db.exec('COMMIT');
+  } catch (issue) {
+    db.exec('ROLLBACK');
+    throw issue;
+  }
 }
 
 async function api(req, res, path) {
@@ -124,32 +198,29 @@ async function api(req, res, path) {
     db.prepare('DELETE FROM session WHERE token = ?').run(session);
     return reply(res, 200, { signedIn: false }, { 'Set-Cookie': cookie('', 0) });
   }
+  const query = new URL(req.url, 'http://local').searchParams;
+  if (req.method === 'GET' && action === 'listing') {
+    const row = db.prepare(listingFields + ' WHERE listing.id = ?').get(query.get('id'));
+    if (!row) error(404, 'Объявление не найдено.');
+    const item = listingRecord(row);
+    const revision = item.revision ?? 0;
+    return reply(res, 200, {
+      ...publicListing(item, item.photoCount), revision, published: item.published,
+      images: photoUrls(item.id, item.photoCount, revision, adminPath + '/photo/')
+    });
+  }
+  if (['GET', 'HEAD'].includes(req.method) && action.startsWith('photo/')) return sendPhoto(req, res, action.slice(6), true);
   if (req.method === 'GET' && action === 'list') {
-    const page = Math.max(0, Math.min(1_000_000, Number.parseInt(new URL(req.url, 'http://local').searchParams.get('page'), 10) || 0));
-    const items = db.prepare('SELECT id, title, price, published FROM listing ORDER BY created DESC, rowid DESC LIMIT 13 OFFSET ?').all(page * 12);
+    const page = Math.max(0, Math.min(1_000_000, Number.parseInt(query.get('page'), 10) || 0));
+    const items = db.prepare(`SELECT listing.id, title, price, published, coalesce(json_extract(metadata, '$.status'), 'available') AS status
+      FROM listing LEFT JOIN listing_details ON listing_details.listing_id = listing.id
+      ORDER BY created DESC, listing.rowid DESC LIMIT 13 OFFSET ?`).all(page * 12);
     return reply(res, 200, { items: items.slice(0, 12), hasNext: items.length > 12 });
   }
-  if (req.method === 'POST' && action === 'publish') {
+  if (req.method === 'POST' && (action === 'publish' || action === 'edit')) {
     const body = await readJson(req, listingBodyLimit);
-    if (typeof body.id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.id)) error(400, 'Обновите страницу и попробуйте ещё раз.');
-    const { listing, photos } = productPayload(body);
-    const cover = photos[0];
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const saved = db.prepare(`INSERT INTO listing (id, title, category, spec, description, price, telegram, image_type, image, created)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
-        .run(body.id, listing.title, listing.category, listing.spec, listing.description, listing.price, listing.telegram,
-          cover?.type ?? null, cover?.bytes ?? null, Date.now());
-      if (saved.changes && photos.length > 1) {
-        const insert = db.prepare('INSERT INTO listing_photo (listing_id, position, image_type, image) VALUES (?, ?, ?, ?)');
-        for (const [index, { bytes, type }] of photos.slice(1).entries()) insert.run(body.id, index + 2, type, bytes);
-      }
-      db.exec('COMMIT');
-    } catch (issue) {
-      db.exec('ROLLBACK');
-      throw issue;
-    }
-    return reply(res, 201, { id: body.id });
+    saveListing(body, action === 'edit');
+    return reply(res, action === 'edit' ? 200 : 201, { id: body.id });
   }
   if (req.method === 'POST' && (action === 'hide' || action === 'restore')) {
     const { id } = await readJson(req, 1024);
@@ -169,20 +240,18 @@ const server = createServer(async (req, res) => {
   res.setHeader('Content-Security-Policy', policy);
   try {
     const { pathname: path } = new URL(req.url, 'http://local');
-    if (path.startsWith('/api/') || ['login', 'logout', 'session', 'list', 'publish', 'hide', 'restore'].some((key) => path === adminPath + '/' + key)) {
+    if (path.startsWith('/api/') || (path.startsWith(adminPath + '/') && path !== adminPath + '/client.mjs')) {
       return await api(req, res, path);
     }
     if (!['GET', 'HEAD'].includes(req.method)) error(405, 'Метод не поддерживается.');
-    const upload = path.match(/^\/uploads\/([0-9a-f-]{36})(?:\/([2-5]))?$/);
-    if (upload) {
-      const row = upload[2]
-        ? db.prepare(`SELECT photo.image, photo.image_type FROM listing_photo AS photo
-          JOIN listing ON listing.id = photo.listing_id
-          WHERE listing.id = ? AND listing.published = 1 AND photo.position = ?`).get(upload[1], Number(upload[2]))
-        : db.prepare('SELECT image, image_type FROM listing WHERE id = ? AND published = 1').get(upload[1]);
-      if (!row?.image) error(404, 'Фото не найдено.');
-      res.writeHead(200, { 'Content-Type': row.image_type, 'Content-Length': row.image.length, 'Cache-Control': 'public, max-age=300' });
-      return res.end(req.method === 'HEAD' ? undefined : row.image);
+    if (path.startsWith('/uploads/')) return sendPhoto(req, res, path.slice(9));
+    if (path.startsWith('/part/')) {
+      const id = path.match(partPath)?.[1];
+      const item = listProducts().items.find((entry) => entry.id === id);
+      const template = await readFile(resolve(root, 'public/part.html'), 'utf8');
+      const body = renderPart(template, item, configuredOrigin || 'http://' + req.headers.host);
+      res.writeHead(item ? 200 : 404, { 'Content-Type': fileTypes['.html'], 'Cache-Control': 'no-store' });
+      return res.end(req.method === 'HEAD' ? undefined : body);
     }
     const filename = path === '/' ? '/index.html' : path === adminPath ? '/admin.html' : path === adminPath + '/client.mjs' ? '/admin.mjs' : assets.has(path) ? path : null;
     if (!filename) error(404, 'Страница не найдена.');

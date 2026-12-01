@@ -1,21 +1,23 @@
-import { categories, channel, node, request, rubles } from './shared.mjs';
+import { categories, compatibilityByCategory, compatibilityFields, compatibilityLabel, conditions, node, request, rubles, statuses } from './shared.mjs?listing=1';
 
 const $ = (id) => document.getElementById(id);
 const query = $('query');
 const sort = $('sort');
 const filters = $('filters');
 const products = $('products');
-const dialog = $('details');
+const compatibilityOptions = $('compatibility-options');
 const perPage = 12;
 let items = [];
 let limit = perPage;
 let ready = false;
 let composing = false;
 let category = '';
+let compatibility = {};
 
 function readFilters() {
   const params = new URLSearchParams(location.search);
   category = Object.hasOwn(categories, params.get('category')) ? params.get('category') : '';
+  compatibility = Object.fromEntries((compatibilityByCategory[category] || []).map((key) => [key, params.get(key) || '']));
   sort.value = ['recent', 'low', 'high'].includes(params.get('sort')) ? params.get('sort') : 'recent';
   query.value = (params.get('q') || '').slice(0, 100);
 }
@@ -23,6 +25,9 @@ function readFilters() {
 function commitFilters() {
   const params = new URLSearchParams();
   if (category) params.set('category', category);
+  for (const [key, value] of Object.entries(compatibility)) {
+    if (value) params.set(key, value);
+  }
   if (query.value.trim()) params.set('q', query.value.trim());
   if (sort.value !== 'recent') params.set('sort', sort.value);
   history.replaceState(null, '', location.pathname + (params.size ? '?' + params : '') + location.hash);
@@ -44,51 +49,35 @@ function media(src, alt = '') {
   return img;
 }
 
-let galleryIndex = 0;
-let galleryPhotos = [];
-
-function showPhoto(itemTitle, index) {
-  galleryIndex = index;
-  const src = galleryPhotos[index];
-  const photo = media(src, itemTitle + ' — фото ' + (index + 1));
-  if (src) photo.loading = 'eager';
-  $('detail-media').replaceChildren(photo);
-  $('gallery-full').href = src || '/';
-  $('gallery-position').textContent = (index + 1) + ' / ' + galleryPhotos.length;
-  for (const [position, button] of Array.from($('gallery-thumbs').children).entries()) {
-    button.setAttribute('aria-pressed', String(index === position));
-  }
+function itemValues(item, key) {
+  const value = item.compatibility?.[key];
+  return value == null ? [] : [value].flat().map(String);
 }
 
-function details(item) {
-  galleryPhotos = itemPhotos(item);
-  $('detail-gallery').hidden = !galleryPhotos.length;
-  $('gallery-thumbs').hidden = galleryPhotos.length < 2;
-  $('gallery-position').hidden = galleryPhotos.length < 2;
-  dialog.classList.toggle('has-photos', Boolean(galleryPhotos.length));
-  $('detail-gallery').classList.toggle('demo-photo', Boolean(item.demo));
-  $('gallery-thumbs').replaceChildren(...galleryPhotos.map((src, index) => {
-    const button = node('button');
-    button.type = 'button';
-    button.setAttribute('aria-label', 'Фото ' + (index + 1));
-    const thumbnail = node('img');
-    thumbnail.src = src;
-    thumbnail.alt = '';
-    thumbnail.loading = 'lazy';
-    thumbnail.onerror = () => { thumbnail.hidden = true; };
-    button.append(node('span', '', String(index + 1)), thumbnail);
-    button.addEventListener('click', () => showPhoto(item.title, index));
-    return button;
-  }));
-  showPhoto(item.title, 0);
-  $('detail-title').textContent = item.title;
-  $('detail-category').textContent = categories[item.category] + (item.demo ? ' · Пример' : '');
-  $('detail-price').textContent = rubles(item.price);
-  $('detail-spec').textContent = item.spec;
-  $('detail-description').textContent = item.demo ? item.description + ' Это пример оформления объявления.' : item.description;
-  $('detail-link').href = item.telegram || (item.demo ? channel : 'https://t.me/JSS_Admin');
-  $('detail-action').textContent = item.telegram ? 'Открыть в Telegram' : item.demo ? 'Канал магазина' : 'Написать администратору';
-  dialog.showModal();
+function renderCompatibility() {
+  const current = items.filter((item) => item.category === category);
+  compatibilityOptions.replaceChildren();
+  const keys = compatibilityByCategory[category] || [];
+  for (const key of keys) {
+    const { label, options } = compatibilityFields[key];
+    const found = new Set(current.flatMap((item) => itemValues(item, key)));
+    const values = options ? options.filter((option) => found.has(option)) : Array.from(found).sort((a, b) => Number(a) - Number(b));
+    const selected = compatibility[key];
+    if (selected && !values.includes(selected)) values.push(selected);
+    const field = node('label', '', label);
+    const select = node('select');
+    select.disabled = !values.length;
+    select.add(new Option(values.length ? 'Любой' : 'Пока не указано', ''));
+    for (const value of values) select.add(new Option(compatibilityLabel(key, value), value));
+    select.value = selected || '';
+    select.addEventListener('change', () => {
+      compatibility[key] = select.value;
+      commitFilters();
+    });
+    field.append(select);
+    compatibilityOptions.append(field);
+  }
+  $('compatibility-filter').hidden = !keys.length || !ready;
 }
 
 function card(item) {
@@ -98,13 +87,23 @@ function card(item) {
   cover.append(media(photos[0]));
   if (photos.length > 1) cover.append(node('span', 'product-photo-count', photos.length + ' фото'));
   const body = node('div', 'product-body');
-  body.append(node('p', 'item-category', categories[item.category]), node('h3', '', item.title), node('p', 'product-spec', item.spec));
+  const meta = node('div', 'product-meta');
+  meta.append(node('p', 'item-category', categories[item.category]));
+  const status = Object.hasOwn(statuses, item.status) ? item.status : 'available';
+  if (!item.demo) meta.append(node('span', 'listing-badge status-' + status, statuses[status]));
+  body.append(meta, node('h3', '', item.title));
+  const spec = item.spec || Object.entries(item.compatibility || {})
+    .map(([key, value]) => compatibilityLabel(key, value)).join(' · ');
+  if (spec) body.append(node('p', 'product-spec', spec));
+  if (item.condition && Object.hasOwn(conditions, item.condition)) {
+    body.append(node('p', 'product-spec', 'Состояние: ' + conditions[item.condition].toLowerCase()));
+  }
+  if (item.contents) body.append(node('p', 'product-spec product-contents', 'Комплект: ' + item.contents));
   const bottom = node('div', 'product-bottom');
-  const button = node('button', 'button outline card-action', 'Подробнее');
-  button.type = 'button';
-  button.setAttribute('aria-label', 'Подробнее — ' + item.title);
-  button.addEventListener('click', () => details(item));
-  bottom.append(node('strong', 'price', rubles(item.price)), button);
+  const link = node('a', 'button outline card-action', 'Подробнее');
+  link.href = '/part/' + item.id;
+  link.setAttribute('aria-label', 'Подробнее — ' + item.title);
+  bottom.append(node('strong', 'price', rubles(item.price)), link);
   body.append(bottom);
   article.append(cover, body);
   return article;
@@ -117,7 +116,9 @@ function render() {
   const terms = query.value.trim().toLocaleLowerCase('ru').replaceAll('ё', 'е').split(/\s+/).filter(Boolean);
   const matching = items.filter((item) => {
     if (category && item.category !== category) return false;
-    const searchable = [item.title, item.spec, categories[item.category]].join(' ').toLocaleLowerCase('ru').replaceAll('ё', 'е');
+    if (Object.entries(compatibility).some(([key, value]) => value && !itemValues(item, key).includes(value))) return false;
+    const sizes = Object.entries(item.compatibility || {}).map(([key, value]) => compatibilityLabel(key, value));
+    const searchable = [item.title, item.spec, categories[item.category], ...sizes].join(' ').toLocaleLowerCase('ru').replaceAll('ё', 'е');
     return terms.every((term) => searchable.includes(term));
   });
   if (sort.value === 'low') matching.sort((a, b) => a.price - b.price);
@@ -125,7 +126,7 @@ function render() {
   products.replaceChildren(...matching.slice(0, limit).map(card));
   const count = matching.length;
   const noun = {one: 'объявление', few: 'объявления', many: 'объявлений', other: 'объявления'}[new Intl.PluralRules('ru').select(count)];
-  $('status').textContent = count ? count + ' ' + noun : items.length ? 'Ничего не найдено. Измените запрос или категорию.' : 'Объявления скоро появятся.';
+  $('status').textContent = count ? count + ' ' + noun : items.length ? 'Ничего не найдено. Измените запрос или фильтры.' : 'Объявления скоро появятся.';
   $('more').hidden = count <= limit;
 }
 
@@ -136,8 +137,9 @@ async function load() {
     const data = await request('/api/products');
     items = data.items;
     if (data.demo) $('catalog-caption').textContent = 'Демонстрационные объявления';
-    renderFilters();
     ready = true;
+    renderFilters();
+    renderCompatibility();
     render();
   } catch {
     $('status').textContent = 'Не удалось загрузить каталог.';
@@ -153,7 +155,9 @@ function renderFilters() {
     button.type = 'button';
     button.dataset.category = key;
     button.addEventListener('click', () => {
+      if (key !== category) compatibility = {};
       category = key;
+      renderCompatibility();
       commitFilters();
     });
     filters.append(button);
@@ -174,16 +178,14 @@ $('more').addEventListener('click', () => {
   const firstNew = limit;
   limit += perPage;
   render();
-  products.children[firstNew]?.querySelector('button').focus();
+  products.children[firstNew]?.querySelector('.card-action').focus();
 });
-dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
-dialog.addEventListener('keydown', (event) => {
-  if (galleryPhotos.length < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-  event.preventDefault();
-  const next = (galleryIndex + (event.key === 'ArrowLeft' ? -1 : 1) + galleryPhotos.length) % galleryPhotos.length;
-  showPhoto($('detail-title').textContent, next);
+window.addEventListener('popstate', () => {
+  readFilters();
+  renderFilters();
+  renderCompatibility();
+  render();
 });
-window.addEventListener('popstate', () => { readFilters(); renderFilters(); render(); });
 
 const specimens = {
   wheels: ['Root Industries', 'Lotus', '110 × 24 мм', 'wheel', 'Пара колёс'],

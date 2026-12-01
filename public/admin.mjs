@@ -1,5 +1,5 @@
-import { categories, maxPhotos, node, request, rubles } from '/shared.mjs?gallery=1';
-import { readPhoto, preparePhoto } from '/photo.mjs';
+import { categories, compatibilityByCategory, compatibilityFields, conditions, maxPhotos, node, request, rubles, statuses } from '/shared.mjs?listing=1';
+import { readPhoto, preparePhoto } from '/photo.mjs?listing=1';
 
 const $ = (id) => document.getElementById(id);
 const base = location.pathname;
@@ -17,12 +17,51 @@ const publishButton = publish.querySelector('[type=submit]');
 const draftPhotos = [];
 let readingPhotos = false;
 let publishing = false;
+let opening = false;
+let editing = null;
 let page = 0;
 let dirty = false;
 let listingId = crypto.randomUUID();
 let leaveAction;
 
-for (const [value, label] of Object.entries(categories)) publish.elements.category.add(new Option(label, value));
+for (const [name, options] of Object.entries({ category: categories, condition: conditions, status: statuses })) {
+  for (const [value, label] of Object.entries(options)) publish.elements[name].add(new Option(label, value));
+}
+
+function renderCompatibilityInputs(values = {}) {
+  const inputs = $('compatibility-inputs');
+  const keys = compatibilityByCategory[publish.elements.category.value] || [];
+  inputs.replaceChildren(...keys.map((key) => {
+    const { label, options, unit } = compatibilityFields[key];
+    if (options) {
+      const field = node('fieldset', 'compatibility-checks');
+      field.append(node('legend', '', label));
+      for (const option of options) {
+        const checkbox = node('input');
+        checkbox.type = 'checkbox';
+        checkbox.name = key;
+        checkbox.value = option;
+        checkbox.checked = Boolean(values[key]?.includes(option));
+        const choice = node('label', 'compatibility-choice');
+        choice.append(checkbox, option);
+        field.append(choice);
+      }
+      return field;
+    }
+    const field = node('label', '', label + ', ' + unit);
+    const input = node('input');
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.name = key;
+    input.maxLength = 7;
+    input.value = values[key] || '';
+    field.append(input);
+    return field;
+  }));
+  $('compatibility-editor').hidden = !keys.length;
+}
+
+publish.elements.category.addEventListener('change', () => renderCompatibilityInputs());
 
 function message(region, text = '', error = false) {
   region.textContent = text;
@@ -54,7 +93,7 @@ function clearErrors(form) {
 
 function showError(form, region, issue) {
   message(region, issue.message || 'Ошибка соединения. Попробуйте ещё раз.', true);
-  const field = form.elements[issue.field];
+  const field = issue.field && form.querySelector('[name= + CSS.escape(issue.field) + ]');
   if (field) {
     field.setAttribute('aria-invalid', 'true');
     field.setAttribute('aria-describedby', field.name === 'photo' ? 'photo-format photo-feedback ' + region.id : region.id);
@@ -105,6 +144,7 @@ login.addEventListener('submit', async (event) => {
 });
 
 function guardLeave(action) {
+  if (publishing || readingPhotos || opening) return;
   if (!dirty) return action();
   leaveAction = action;
   $('leave-confirm').showModal();
@@ -145,11 +185,58 @@ publish.addEventListener('input', () => { dirty = true; });
 
 function resetDraft() {
   publish.reset();
-  for (const { canvas } of draftPhotos) canvas.width = 0;
+  editing = null;
+  $('editor-title').textContent = 'Новое объявление';
+  $('cancel-edit').hidden = true;
+  publishButton.textContent = 'Опубликовать';
+  renderCompatibilityInputs();
+  for (const { canvas } of draftPhotos) if (canvas) canvas.width = 0;
   draftPhotos.length = 0;
   renderPhotos();
   message(photoFeedback);
 }
+
+async function openDraft(id) {
+  opening = true;
+  publish.inert = true;
+  message(listFeedback, 'Открываем объявление…');
+  try {
+    const item = await request(base + '/listing?id=' + encodeURIComponent(id));
+    resetDraft();
+    clearErrors(publish);
+    message(publishFeedback);
+    editing = { id, revision: item.revision };
+    for (const key of ['title', 'category', 'price', 'spec', 'description', 'telegram', 'status', 'condition', 'contents']) {
+      publish.elements[key].value = item[key] ?? '';
+    }
+    renderCompatibilityInputs(item.compatibility);
+    for (const [index, src] of item.images.entries()) {
+      draftPhotos.push({ index, preview: src, turns: 0, name: 'Фото ' + (index + 1), caption: item.captions[index] || '' });
+    }
+    renderPhotos();
+    dirty = false;
+    $('editor-title').textContent = 'Редактирование объявления';
+    $('cancel-edit').hidden = false;
+    publishButton.textContent = 'Сохранить изменения';
+    message(listFeedback);
+  } catch (issue) {
+    if (issue.status === 401) sessionExpired();
+    else message(listFeedback, issue.message || 'Не удалось открыть объявление.', true);
+  } finally {
+    opening = false;
+    publish.inert = false;
+  }
+  if (editing?.id === id && !panel.hidden) publish.elements.title.focus();
+}
+
+$('cancel-edit').addEventListener('click', () => guardLeave(() => {
+  const id = editing?.id;
+  resetDraft();
+  clearErrors(publish);
+  message(publishFeedback);
+  dirty = false;
+  ($('admin-list').querySelector('[data-edit="' + CSS.escape(id || '') + '"]') || $('listing-title')).focus();
+}));
 
 function photoButton(label, title, action) {
   const button = node('button', 'button outline', label);
@@ -173,6 +260,7 @@ function renderPhotos() {
     if (index === 0) body.append(node('small', 'draft-cover', 'Обложка каталога'));
     const controls = node('div', 'draft-actions');
     function rotate(direction) {
+      dirty = true;
       photo.turns = (photo.turns + direction + 4) % 4;
       image.dataset.turn = photo.turns;
       message(photoFeedback, photo.name + ' · поворот ' + photo.turns * 90 + '°');
@@ -182,6 +270,7 @@ function renderPhotos() {
       photoButton('Вправо', photo.name, () => rotate(1))
     );
     if (index !== 0) controls.append(photoButton('На обложку', photo.name, () => {
+      dirty = true;
       draftPhotos.splice(index, 1);
       draftPhotos.unshift(photo);
       renderPhotos();
@@ -189,20 +278,30 @@ function renderPhotos() {
       message(photoFeedback, 'Обложка — ' + photo.name);
     }));
     controls.append(photoButton('Убрать', photo.name, () => {
-      photo.canvas.width = 0;
+      if (photo.canvas) photo.canvas.width = 0;
+      dirty = true;
       draftPhotos.splice(index, 1);
       renderPhotos();
       (photoList.children[Math.min(index, draftPhotos.length - 1)]?.querySelector('button') || photoInput).focus();
       message(photoFeedback, 'Убрано фото ' + photo.name);
     }));
-    body.append(controls);
+    const label = node('label', 'draft-caption', 'Подпись к фото');
+    const caption = node('input');
+    caption.type = 'text';
+    caption.maxLength = 140;
+    caption.placeholder = 'Например, потёртости снизу';
+    caption.value = photo.caption || '';
+    caption.setAttribute('aria-label', 'Подпись — ' + photo.name);
+    caption.addEventListener('input', () => { photo.caption = caption.value; });
+    label.append(caption);
+    body.append(controls, label);
     row.append(preview, body);
     return row;
   }));
 }
 
 async function addPhotos(files) {
-  if (!files.length || readingPhotos || publishing || $('logout').disabled) return;
+  if (!files.length || readingPhotos || publishing || opening || $('logout').disabled) return;
   const remaining = maxPhotos - draftPhotos.length;
   const issues = [];
   if (files.length > remaining) issues.push('Лимит — ' + maxPhotos + ' фото на объявление. Уберите один из кадров, чтобы добавить новый.');
@@ -244,10 +343,17 @@ $('photo-drop').addEventListener('drop', (event) => {
 
 publish.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (publishing || readingPhotos || $('logout').disabled) return;
+  if (publishing || readingPhotos || opening || $('logout').disabled) return;
   clearErrors(publish);
-  const values = Object.fromEntries(new FormData(publish));
+  const formData = new FormData(publish);
+  const values = Object.fromEntries(formData);
   delete values.photo;
+  values.compatibility = {};
+  for (const key of compatibilityByCategory[values.category] || []) {
+    values.compatibility[key] = compatibilityFields[key].options ? formData.getAll(key) : formData.get(key)?.trim();
+    delete values[key];
+  }
+  const editingItem = editing;
   publishing = true;
   const controls = Array.from(publish.elements).filter((control) => !control.disabled);
   for (const control of controls) control.disabled = true;
@@ -259,17 +365,33 @@ publish.addEventListener('submit', async (event) => {
   try {
     const photos = [];
     for (const photo of draftPhotos) {
-      try { photos.push(await preparePhoto(photo)); }
-      catch (issue) { throw Object.assign(issue, { field: 'photo' }); }
+      try {
+        const caption = photo.caption || '';
+        if (photo.index !== undefined && !photo.turns) {
+          photos.push({ index: photo.index, caption });
+          continue;
+        }
+        let source = photo;
+        if (!photo.canvas) {
+          const response = await fetch(photo.preview);
+          if (!response.ok) throw Object.assign(new Error('Не удалось загрузить сохранённое фото.'), { status: response.status });
+          const file = new File([await response.blob()], 'listing-photo', { type: response.headers.get('Content-Type') });
+          source = { ...await readPhoto(file), turns: photo.turns };
+        }
+        try { photos.push({ data: await preparePhoto(source), caption }); }
+        finally { if (source !== photo) source.canvas.width = 0; }
+      } catch (issue) {
+        throw Object.assign(issue, { field: 'photo' });
+      }
     }
-    message(publishFeedback, 'Публикуем объявление…');
-    await post('publish', { ...values, photos, id: listingId });
+    message(publishFeedback, editingItem ? 'Сохраняем изменения…' : 'Публикуем объявление…');
+    await post(editingItem ? 'edit' : 'publish', { ...values, photos, ...(editingItem || { id: listingId }) });
     published = true;
     listingId = crypto.randomUUID();
     resetDraft();
     dirty = false;
-    page = 0;
-    message(publishFeedback, 'Объявление опубликовано. Оно уже в каталоге.');
+    if (!editingItem) page = 0;
+    message(publishFeedback, editingItem ? 'Изменения сохранены.' : 'Объявление опубликовано. Оно уже в каталоге.');
     await loadList();
   } catch (issue) {
     if (issue.status === 401) sessionExpired();
@@ -281,7 +403,7 @@ publish.addEventListener('submit', async (event) => {
     publish.removeAttribute('aria-busy');
   }
   if (issueToShow) showError(publish, publishFeedback, issueToShow);
-  if (published) $('listing-title').focus();
+  if (published) ($('admin-list').querySelector('[data-edit="' + CSS.escape(editingItem?.id || '') + '"]') || $('listing-title')).focus();
 });
 
 async function loadList(announcement = '', focusId = '') {
@@ -294,7 +416,14 @@ async function loadList(announcement = '', focusId = '') {
     const entries = data.items.map((item) => {
       const row = node('li');
       const info = node('span', null, item.title + ' · ' + rubles(item.price));
-      info.append(node('small', 'listing-state', item.published ? 'На витрине' : 'Скрыто'));
+      info.append(node('small', 'listing-state', (statuses[item.status] || statuses.available) + ' · ' + (item.published ? 'На витрине' : 'Скрыто')));
+      const actions = node('div', 'listing-actions');
+      const edit = node('button', 'button outline', 'Изменить');
+      edit.type = 'button';
+      edit.dataset.edit = item.id;
+      edit.setAttribute('aria-label', 'Изменить — ' + item.title);
+      edit.addEventListener('click', () => guardLeave(() => openDraft(item.id)));
+      actions.append(edit);
       const button = node('button', 'button outline', item.published ? 'Скрыть' : 'Вернуть');
       button.type = 'button';
       button.dataset.item = item.id;
@@ -310,7 +439,8 @@ async function loadList(announcement = '', focusId = '') {
           button.disabled = false;
         }
       });
-      row.append(info, button);
+      actions.append(button);
+      row.append(info, actions);
       return row;
     });
     list.replaceChildren(...entries);

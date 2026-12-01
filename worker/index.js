@@ -108,14 +108,35 @@ async function login(request, env) {
   return json({ signedIn: true }, 200, { 'Set-Cookie': cookie(raw, sessionSeconds) });
 }
 
+function storedPhotoKeys(listing) {
+  return listing.photoKeys ?? [listing.photoKey].filter(Boolean);
+}
+
+function storeListingView(item) {
+  return publicListing(item, storedPhotoKeys(item).length);
+}
+
 async function catalog(store, demos) {
   const { value } = await readRecord(store, catalogKey, initialCatalog);
-  if (demos && !value.everPublished) return json({ items: demoItems, demo: true });
-  const items = value.listings.filter((item) => item.published).map(({ photoKey, photoKeys, published, ...item }) => {
-    const images = photoUrls(item.id, photoKeys?.length ?? Number(Boolean(photoKey)));
-    return { ...item, image: images[0] || '', images };
+  if (demos && !value.everPublished) return { items: demoItems, demo: true };
+  return { items: value.listings.filter((item) => item.published).map(storeListingView), demo: false };
+}
+
+const uploadPath = /^([0-9a-f-]{36})(?:\/([2-5]))?$/;
+
+async function listingPhoto(request, store, path, privatePhoto = false) {
+  const [, id, position] = path.match(uploadPath) || [];
+  if (!id) error(404, 'Фото не найдено.');
+  const { value } = await readRecord(store, catalogKey, initialCatalog);
+  const listing = value.listings.find((item) => item.id === id && (privatePhoto || item.published));
+  const key = listing && storedPhotoKeys(listing)[Number(position || 1) - 1];
+  if (!key) error(404, 'Фото не найдено.');
+  const photo = request.method === 'HEAD' ? await store.head(key) : await store.get(key);
+  if (!photo) error(404, 'Фото не найдено.');
+  return response(request.method === 'HEAD' ? null : photo.body, 200, {
+    'Content-Type': photo.httpMetadata.contentType,
+    'Cache-Control': privatePhoto ? 'no-store' : 'public, max-age=300'
   });
-  return json({ items, demo: false });
 }
 
 async function adminApi(request, url, env) {
@@ -127,24 +148,46 @@ async function adminApi(request, url, env) {
   const active = await session(request, store);
   if (request.method === 'GET' && action === 'session') return json({ signedIn: Boolean(active) });
   if (!active) error(401, 'Войдите, чтобы продолжить.');
+  if (request.method === 'GET' && action === 'listing') {
+    const { value } = await readRecord(store, catalogKey, initialCatalog);
+    const item = value.listings.find((entry) => entry.id === url.searchParams.get('id'));
+    if (!item) error(404, 'Объявление не найдено.');
+    const revision = item.revision ?? 0;
+    const count = storedPhotoKeys(item).length;
+    return json({
+      ...publicListing(item, count), revision, published: item.published,
+      images: photoUrls(item.id, count, revision, admin + '/photo/')
+    });
+  }
+  if (['GET', 'HEAD'].includes(request.method) && action.startsWith('photo/')) {
+    return listingPhoto(request, store, action.slice(6), true);
+  }
   if (request.method === 'GET' && action === 'list') {
     const page = Math.max(0, Math.min(1_000_000, Number.parseInt(url.searchParams.get('page'), 10) || 0));
     const { value } = await readRecord(store, catalogKey, initialCatalog);
-    const items = value.listings.slice(page * 12, (page + 1) * 12).map(({ id, title, price, published }) => ({ id, title, price, published }));
+    const items = value.listings.slice(page * 12, (page + 1) * 12).map(({ id, title, price, published, status = 'available' }) => ({ id, title, price, published, status }));
     return json({ items, hasNext: value.listings.length > (page + 1) * 12 });
   }
   if (request.method === 'POST' && action === 'logout') {
     await updateRecord(store, authKey, initialAuth, (auth) => { delete auth.sessions[active]; });
     return json({ signedIn: false }, 200, { 'Set-Cookie': cookie('', 0) });
   }
-  if (request.method === 'POST' && action === 'publish') {
+  if (request.method === 'POST' && (action === 'publish' || action === 'edit')) {
     const input = await readJson(request, listingBodyLimit);
     if (typeof input.id !== 'string' || !uuid.test(input.id)) error(400, 'Обновите страницу и попробуйте ещё раз.');
     const { value } = await readRecord(store, catalogKey, initialCatalog);
-    if (value.listings.some((item) => item.id === input.id)) return json({ id: input.id }, 201);
-    const { listing, photos } = productPayload(input);
+    const prior = value.listings.find((item) => item.id === input.id);
+    const editing = action === 'edit';
+    if (editing) verifyRevision(input, prior);
+    else if (prior) return json({ id: input.id }, 201);
+    const priorPhotos = editing ? storedPhotoKeys(prior) : [];
+    const { listing, photos } = productPayload(input, priorPhotos.length);
     const photoKeys = [];
-    for (const { bytes, type } of photos) {
+    for (const { bytes, type, index } of photos) {
+      if (index !== undefined) {
+        photoKeys.push(priorPhotos[index]);
+        continue;
+      }
       const digest = hex(await crypto.subtle.digest('SHA-256', bytes));
       const key = 'photos/' + input.id + '/' + digest;
       await store.put(key, bytes, {
@@ -153,12 +196,19 @@ async function adminApi(request, url, env) {
       });
       photoKeys.push(key);
     }
+    const updated = { ...listing, photoKey: photoKeys[0], photoKeys, captions: photos.map((photo) => photo.caption || '') };
     await updateRecord(store, catalogKey, initialCatalog, (record) => {
-      if (record.listings.some((item) => item.id === input.id)) return null;
-      record.listings.unshift({ ...listing, id: input.id, published: 1, photoKey: photoKeys[0], photoKeys });
+      const current = record.listings.find((item) => item.id === input.id);
+      if (editing) {
+        verifyRevision(input, current);
+        Object.assign(current, updated, { revision: input.revision + 1 });
+        return;
+      }
+      if (current) return null;
+      record.listings.unshift({ ...updated, id: input.id, published: 1 });
       record.everPublished = true;
     });
-    return json({ id: input.id }, 201);
+    return json({ id: input.id }, editing ? 200 : 201);
   }
   if (request.method === 'POST' && (action === 'hide' || action === 'restore')) {
     const { id } = await readJson(request, 1024);
@@ -175,7 +225,7 @@ async function adminApi(request, url, env) {
 function staticAsset(request, path) {
   const filename = path === '/' ? '/index.html' : path === admin ? '/admin.html' : path === admin + '/client.mjs' ? '/admin.mjs' : path;
   const privateRoute = path === admin || path === admin + '/client.mjs';
-  if (!privateRoute && ['/admin.html', '/admin.mjs'].includes(path)) error(404, 'Страница не найдена.');
+  if (!privateRoute && ['/admin.html', '/admin.mjs', '/part.html'].includes(path)) error(404, 'Страница не найдена.');
   if (!Object.hasOwn(assets, filename)) error(404, 'Страница не найдена.');
   const extension = filename.split('.').at(-1);
   let body = decode(assets[filename]);
@@ -193,19 +243,18 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     try {
-      if (path === '/api/products' && request.method === 'GET') return await catalog(env.BUCKET, env.JSS_DEMO === '1');
+      if (path === '/api/products' && request.method === 'GET') return json(await catalog(env.BUCKET, env.JSS_DEMO === '1'));
       if (path.startsWith(admin + '/') && path !== admin + '/client.mjs') return await adminApi(request, url, env);
       if (!['GET', 'HEAD'].includes(request.method)) error(405, 'Метод не поддерживается.');
-      if (path.startsWith('/uploads/')) {
-        const [, id, position] = path.match(/^\/uploads\/([0-9a-f-]{36})(?:\/([2-5]))?$/) || [];
-        if (!id) error(404, 'Фото не найдено.');
-        const { value } = await readRecord(env.BUCKET, catalogKey, initialCatalog);
-        const listing = value.listings.find((item) => item.id === id && item.published);
-        const key = position ? listing?.photoKeys?.[Number(position) - 1] : listing?.photoKey;
-        if (!key) error(404, 'Фото не найдено.');
-        const photo = request.method === 'HEAD' ? await env.BUCKET.head(key) : await env.BUCKET.get(key);
-        if (!photo) error(404, 'Фото не найдено.');
-        return response(request.method === 'HEAD' ? null : photo.body, 200, { 'Content-Type': photo.httpMetadata.contentType, 'Cache-Control': 'public, max-age=300' });
+      if (path.startsWith('/uploads/')) return await listingPhoto(request, env.BUCKET, path.slice(9));
+      if (path.startsWith('/part/')) {
+        const id = path.match(partPath)?.[1];
+        const { items } = await catalog(env.BUCKET, env.JSS_DEMO === '1');
+        const item = items.find((entry) => entry.id === id);
+        const template = new TextDecoder().decode(decode(assets['/part.html']));
+        return response(request.method === 'HEAD' ? null : renderPart(template, item, url.origin), item ? 200 : 404, {
+          'Content-Type': staticTypes.html, 'Cache-Control': 'no-store'
+        });
       }
       return staticAsset(request, path);
     } catch (issue) {

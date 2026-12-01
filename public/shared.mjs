@@ -5,6 +5,24 @@ export const categories = {
   wheels: 'Колёса', clamps: 'Зажимы', forks: 'Вилки', decks: 'Деки',
   bars: 'Рули', grips: 'Грипсы', other: 'Комплектующие'
 };
+export const statuses = { available: 'В наличии', reserved: 'Бронь', sold: 'Продано' };
+export const conditions = { new: 'Новое', excellent: 'Отличное', good: 'Хорошее', worn: 'Заметный износ' };
+export const compatibilityFields = {
+  diameter: { label: 'Диаметр колеса', unit: 'мм' },
+  width: { label: 'Ширина', unit: 'мм' },
+  length: { label: 'Длина', unit: 'мм' },
+  compression: { label: 'Компрессия', options: ['IHC', 'HIC', 'SCS', 'ICS', 'ICS-10'] },
+  axle: { label: 'Стандарт оси', options: ['8 STD', '12 STD'] }
+};
+export const compatibilityByCategory = {
+  wheels: ['diameter', 'width'],
+  forks: ['compression', 'axle'],
+  decks: ['length', 'width']
+};
+export const compatibilityLabel = (key, value) => {
+  const values = [value].flat().join(' / ').replace(/(\d)\.(?=\d)/g, '$1,');
+  return values + (compatibilityFields[key].unit ? ' ' + compatibilityFields[key].unit : '');
+};
 export const channel = 'https://t.me/justscootershop';
 const money = new Intl.NumberFormat('ru-RU');
 export const rubles = (price) => money.format(price) + ' ₽';
