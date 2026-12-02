@@ -281,3 +281,17 @@ dialog::backdrop { background: #030712cf; }
   .admin-list li { align-items: flex-start; flex-wrap: wrap; }
   .listing-actions { justify-content: flex-start; }
 }
+
+.catalog-results { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
+.catalog-results a { color: var(--bright); text-decoration: underline; text-underline-offset: .2em; }
+.part-request { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 18px 34px; margin: 0 0 24px; }
+.part-request p { margin-top: 8px; max-width: 39ch; color: var(--muted); }
+.part-request form, .part-request label, .telegram-draft-field { display: grid; gap: 7px; }
+.part-request form { gap: 13px; }
+.part-request form button { justify-self: start; }
+.part-request textarea, .telegram-draft-field textarea { width: 100%; resize: vertical; }
+.editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.telegram-cover { margin: 0; border: 1px solid var(--line); background: #070b13; }
+.telegram-cover img { width: 100%; height: 160px; object-fit: contain; }
+#telegram-draft .feedback:empty { display: none; }
+@media (max-width: 740px) { .part-request { grid-template-columns: 1fr; } }

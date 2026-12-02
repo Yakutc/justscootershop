@@ -42,6 +42,17 @@ export function publicListing(item, count) {
     compatibility, captions, image: images[0] || '', images };
 }
 
+export function newListingVisibility(value = 'published') {
+  if (!['published', 'draft', 'hidden'].includes(value)) error(400, 'Неизвестный режим публикации.');
+  return { published: Number(value === 'published'), draft: value === 'draft' };
+}
+
+export function verifyListingPrice(price) {
+  if (!Number.isInteger(price) || price < 1 || price > 9999999) {
+    error(400, 'Укажите цену от 1 до 9 999 999 ₽ перед публикацией.', 'price');
+  }
+}
+
 export function verifyRevision(input, listing) {
   if (!listing) error(404, 'Объявление не найдено.');
   if (input.revision !== (listing.revision ?? 0)) {
@@ -66,7 +77,7 @@ function parseGallery(photos, existingCount) {
   });
 }
 
-export function productPayload(data, existingCount = 0) {
+export function productPayload(data, existingCount = 0, draft = false) {
   function field(key, label, max, required = false) {
     const value = typeof data[key] === 'string' ? data[key].trim() : '';
     if (required && !value) error(400, label, key);
@@ -78,8 +89,11 @@ export function productPayload(data, existingCount = 0) {
   if (!Object.hasOwn(categories, category)) error(400, 'Выберите категорию из списка.', 'category');
   const spec = field('spec', '', 100);
   const description = field('description', 'Добавьте состояние или описание детали.', 1500, true);
-  const rawPrice = field('price', 'Введите цену в рублях.', 7, true);
-  if (!/^\d{1,7}$/.test(rawPrice) || Number(rawPrice) < 1) error(400, 'Укажите целую цену от 1 до 9 999 999 ₽.', 'price');
+  const rawPrice = field('price', 'Введите цену в рублях.', 7, !draft);
+  if (!draft || rawPrice) {
+    if (!/^\d{1,7}$/.test(rawPrice)) error(400, 'Укажите целую цену в рублях.', 'price');
+    verifyListingPrice(Number(rawPrice));
+  }
   let telegram = field('telegram', '', 200);
   if (telegram) {
     if (!/^https:\/\/t\.me\/[a-z0-9_]{5,32}(?:\/[1-9]\d{0,14})?\/?$/i.test(telegram)) error(400, 'Вставьте ссылку https://t.me/имя или https://t.me/канал/123.', 'telegram');

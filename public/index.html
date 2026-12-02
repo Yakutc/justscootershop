@@ -7,8 +7,8 @@
   <meta name="description" content="Каталог запчастей для трюковых самокатов Just Scooter Shop. Колёса, зажимы, вилки, деки и другие комплектующие.">
   <title>JUST SCOOTER SHOP — запчасти для трюковых самокатов</title>
   <link rel="icon" href="/media/mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/style.css?listing=1">
-  <script type="module" src="/shop.mjs?listing=1"></script>
+  <link rel="stylesheet" href="/style.css?handoff=1">
+  <script type="module" src="/shop.mjs?handoff=1"></script>
 </head>
 <body>
   <a class="skip" href="#catalog">Перейти к каталогу</a>
@@ -58,11 +58,28 @@
           <legend>Совместимость</legend>
           <div id="compatibility-options"></div>
         </fieldset>
-        <p id="status" class="results" role="status">Загружаем каталог…</p>
+        <div class="catalog-results">
+          <p id="status" class="results" role="status">Загружаем каталог…</p>
+          <a id="find-link" href="#find-part" hidden>Ищу деталь ↓</a>
+        </div>
         <button id="retry" class="button outline" type="button" hidden>Повторить загрузку</button>
         <div id="products" class="products"></div>
         <button id="more" class="button outline more" type="button" hidden>Показать ещё</button>
         <noscript>Включите JavaScript, чтобы пользоваться каталогом.</noscript>
+      </section>
+      <section id="find-part" class="part-request panel" aria-labelledby="find-title">
+        <div>
+          <h2 id="find-title">Ищу деталь</h2>
+          <p>Напиши, что ищешь, и укажи размеры или модель. Запрос откроется в чате магазина в Telegram.</p>
+        </div>
+        <form id="find-form">
+          <div class="form-row">
+            <label>Категория <select name="category" required><option value="">Выбери категорию</option></select></label>
+            <label>Бюджет, ₽ <input name="budget" inputmode="numeric" pattern="[0-9]{1,7}" maxlength="7" placeholder="Например, 4000"></label>
+          </div>
+          <label>Модель или размеры <textarea name="details" maxlength="300" rows="2" required placeholder="Например, колёса 110 × 24 мм с подшипниками"></textarea></label>
+          <button type="submit" class="button primary"><span class="icon plane" aria-hidden="true"></span>Открыть запрос в Telegram</button>
+        </form>
       </section>
       <section id="order" class="order" aria-labelledby="order-title">
         <div><h2 id="order-title">Как заказать</h2><p>Выбери деталь и уточни наличие, состояние и доставку у администратора в Telegram. Объявления об обмене и продаже публикуем в канале.</p></div>

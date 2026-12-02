@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { error, listingBodyLimit, photoUrls, productPayload, publicListing, verifyRevision } from './listing.mjs';
+import { error, listingBodyLimit, newListingVisibility, photoUrls, productPayload, publicListing, verifyListingPrice, verifyRevision } from './listing.mjs';
 import { partPath, renderPart } from './part-page.mjs';
 import { demoItems } from './demo.mjs';
 
@@ -139,7 +139,8 @@ function saveListing(body, editing) {
       db.exec('COMMIT');
       return;
     }
-    const { listing, photos } = productPayload(body, editing ? prior.photoCount : 0);
+    const visibility = editing ? prior : newListingVisibility(body.visibility);
+    const { listing, photos } = productPayload(body, editing ? prior.photoCount : 0, Boolean(visibility.draft));
     const gallery = photos.map(({ index, bytes, type }) => {
       if (index === undefined) return { bytes, type };
       const stored = readListingPhoto(body.id, index + 1, true);
@@ -153,14 +154,14 @@ function saveListing(body, editing) {
         image_type = ?, image = ? WHERE id = ?`).run(...values, body.id);
       db.prepare('DELETE FROM listing_photo WHERE listing_id = ?').run(body.id);
     } else {
-      db.prepare(`INSERT INTO listing (title, category, spec, description, price, telegram, image_type, image, id, created)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, body.id, Date.now());
+      db.prepare(`INSERT INTO listing (title, category, spec, description, price, telegram, image_type, image, id, created, published)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, body.id, Date.now(), visibility.published);
     }
     const insert = db.prepare('INSERT INTO listing_photo (listing_id, position, image_type, image) VALUES (?, ?, ?, ?)');
     for (const [index, { bytes, type }] of rest.entries()) insert.run(body.id, index + 2, type, bytes);
     const { status, condition, contents, compatibility } = listing;
     const metadata = { status, condition, contents, compatibility, captions: photos.map((photo) => photo.caption || ''),
-      revision: editing ? body.revision + 1 : 0 };
+      revision: editing ? body.revision + 1 : 0, draft: Boolean(visibility.draft) };
     db.prepare(`INSERT INTO listing_details VALUES (?, ?)
       ON CONFLICT(listing_id) DO UPDATE SET metadata = excluded.metadata`).run(body.id, JSON.stringify(metadata));
     db.exec('COMMIT');
@@ -205,14 +206,16 @@ async function api(req, res, path) {
     const item = listingRecord(row);
     const revision = item.revision ?? 0;
     return reply(res, 200, {
-      ...publicListing(item, item.photoCount), revision, published: item.published,
+      ...publicListing(item, item.photoCount), revision, published: item.published, draft: Boolean(item.draft),
       images: photoUrls(item.id, item.photoCount, revision, adminPath + '/photo/')
     });
   }
   if (['GET', 'HEAD'].includes(req.method) && action.startsWith('photo/')) return sendPhoto(req, res, action.slice(6), true);
   if (req.method === 'GET' && action === 'list') {
     const page = Math.max(0, Math.min(1_000_000, Number.parseInt(query.get('page'), 10) || 0));
-    const items = db.prepare(`SELECT listing.id, title, price, published, coalesce(json_extract(metadata, '$.status'), 'available') AS status
+    const items = db.prepare(`SELECT listing.id, title, price, published, coalesce(json_extract(metadata, '$.draft'), 0) AS draft,
+      coalesce(json_extract(metadata, '$.status'), 'available') AS status,
+      coalesce(json_extract(metadata, '$.revision'), 0) AS revision
       FROM listing LEFT JOIN listing_details ON listing_details.listing_id = listing.id
       ORDER BY created DESC, listing.rowid DESC LIMIT 13 OFFSET ?`).all(page * 12);
     return reply(res, 200, { items: items.slice(0, 12), hasNext: items.length > 12 });
@@ -224,8 +227,22 @@ async function api(req, res, path) {
   }
   if (req.method === 'POST' && (action === 'hide' || action === 'restore')) {
     const { id } = await readJson(req, 1024);
-    if (typeof id !== 'string' || !db.prepare('UPDATE listing SET published = ? WHERE id = ?').run(action === 'restore' ? 1 : 0, id).changes) {
-      error(404, 'Объявление не найдено.');
+    if (typeof id !== 'string') error(404, 'Объявление не найдено.');
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const item = db.prepare('SELECT price FROM listing WHERE id = ?').get(id);
+      if (!item) error(404, 'Объявление не найдено.');
+      if (action === 'restore') verifyListingPrice(item.price);
+      if (!db.prepare('UPDATE listing SET published = ? WHERE id = ?').run(Number(action === 'restore'), id).changes) {
+        error(404, 'Объявление не найдено.');
+      }
+      if (action === 'restore') {
+        db.prepare("UPDATE listing_details SET metadata = json_remove(metadata, '$.draft') WHERE listing_id = ?").run(id);
+      }
+      db.exec('COMMIT');
+    } catch (issue) {
+      db.exec('ROLLBACK');
+      throw issue;
     }
     return reply(res, 200, { ok: true });
   }

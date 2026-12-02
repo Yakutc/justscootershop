@@ -155,7 +155,7 @@ async function adminApi(request, url, env) {
     const revision = item.revision ?? 0;
     const count = storedPhotoKeys(item).length;
     return json({
-      ...publicListing(item, count), revision, published: item.published,
+      ...publicListing(item, count), revision, published: item.published, draft: Boolean(item.draft),
       images: photoUrls(item.id, count, revision, admin + '/photo/')
     });
   }
@@ -165,7 +165,7 @@ async function adminApi(request, url, env) {
   if (request.method === 'GET' && action === 'list') {
     const page = Math.max(0, Math.min(1_000_000, Number.parseInt(url.searchParams.get('page'), 10) || 0));
     const { value } = await readRecord(store, catalogKey, initialCatalog);
-    const items = value.listings.slice(page * 12, (page + 1) * 12).map(({ id, title, price, published, status = 'available' }) => ({ id, title, price, published, status }));
+    const items = value.listings.slice(page * 12, (page + 1) * 12).map(({ id, title, price, published, draft, status = 'available', revision = 0 }) => ({ id, title, price, published, draft: Boolean(draft), status, revision }));
     return json({ items, hasNext: value.listings.length > (page + 1) * 12 });
   }
   if (request.method === 'POST' && action === 'logout') {
@@ -180,8 +180,9 @@ async function adminApi(request, url, env) {
     const editing = action === 'edit';
     if (editing) verifyRevision(input, prior);
     else if (prior) return json({ id: input.id }, 201);
+    const visibility = editing ? null : newListingVisibility(input.visibility);
     const priorPhotos = editing ? storedPhotoKeys(prior) : [];
-    const { listing, photos } = productPayload(input, priorPhotos.length);
+    const { listing, photos } = productPayload(input, priorPhotos.length, editing ? Boolean(prior.draft) : visibility.draft);
     const photoKeys = [];
     for (const { bytes, type, index } of photos) {
       if (index !== undefined) {
@@ -205,8 +206,8 @@ async function adminApi(request, url, env) {
         return;
       }
       if (current) return null;
-      record.listings.unshift({ ...updated, id: input.id, published: 1 });
-      record.everPublished = true;
+      record.listings.unshift({ ...updated, id: input.id, ...visibility });
+      if (visibility.published) record.everPublished = true;
     });
     return json({ id: input.id }, editing ? 200 : 201);
   }
@@ -215,7 +216,12 @@ async function adminApi(request, url, env) {
     await updateRecord(store, catalogKey, initialCatalog, (record) => {
       const item = record.listings.find((entry) => entry.id === id);
       if (!item) error(404, 'Объявление не найдено.');
+      if (action === 'restore') verifyListingPrice(item.price);
       item.published = Number(action === 'restore');
+      if (item.published) {
+        item.draft = false;
+        record.everPublished = true;
+      }
     });
     return json({ ok: true });
   }

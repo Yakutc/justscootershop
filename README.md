@@ -34,3 +34,15 @@
 - [Ethic DTC Erawan V2 Black](https://x-world-skateshop.com/products/ethic-ethic-dtc-scooter-deck-erawan-v2-black)
 - [Ethic DTC Legion V2 IHC Black](https://parallelsupply.com/products/ethic-fork-legion-8-std-v2-ihc-black)
 - [Root Industries AIR SCS Rocket Fuel](https://rootindustries.com/products/air-scs-clamp-rocket-fuel)
+
+## Перенос каталога
+
+Команда экспорта выгружает опубликованные, скрытые и черновые объявления вместе с фотографиями. Архив содержит данные каталога и ссылки на исходные посты. Храните его отдельно от публичного репозитория.
+
+1. Для исходного сайта укажите путь к файлу с паролем администратора в переменной `JSS_TRANSFER_PASSWORD_FILE`.
+2. Выполните `node scripts/catalog-transfer.mjs export https://исходный-сайт catalog.json`.
+3. Разверните проект с новой базой, настройте отдельный пароль и укажите путь к его файлу в той же переменной.
+4. Выполните `node scripts/catalog-transfer.mjs restore https://новый-сайт catalog.json`. Для установки со своим адресом админки передайте её путь четвёртым аргументом.
+5. Сверьте число объявлений и откройте несколько карточек с фотографиями. Идентификаторы объявлений сохраняются. Ссылки на новом сайте используют новый домен.
+
+Пароли и сессии сохраняются отдельно от архива.

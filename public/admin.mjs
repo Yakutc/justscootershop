@@ -1,5 +1,5 @@
-import { categories, compatibilityByCategory, compatibilityFields, conditions, maxPhotos, node, request, rubles, statuses } from '/shared.mjs?listing=1';
-import { readPhoto, preparePhoto } from '/photo.mjs?listing=1';
+import { categories, compatibilityByCategory, compatibilityFields, conditions, maxPhotos, node, request, rubles, statuses } from '/shared.mjs?handoff=1';
+import { readPhoto, preparePhoto } from '/photo.mjs?handoff=1';
 
 const $ = (id) => document.getElementById(id);
 const base = location.pathname;
@@ -13,6 +13,7 @@ const panel = $('workspace');
 const photoInput = $('photo');
 const photoList = $('draft-photos');
 const photoFeedback = $('photo-feedback');
+const saveDraft = $('save-draft');
 const publishButton = publish.querySelector('[type=submit]');
 const draftPhotos = [];
 let readingPhotos = false;
@@ -93,7 +94,7 @@ function clearErrors(form) {
 
 function showError(form, region, issue) {
   message(region, issue.message || 'Ошибка соединения. Попробуйте ещё раз.', true);
-  const field = issue.field && form.querySelector('[name= + CSS.escape(issue.field) + ]');
+  const field = issue.field && Array.from(form.elements).find((element) => element.name === issue.field);
   if (field) {
     field.setAttribute('aria-invalid', 'true');
     field.setAttribute('aria-describedby', field.name === 'photo' ? 'photo-format photo-feedback ' + region.id : region.id);
@@ -188,6 +189,7 @@ function resetDraft() {
   editing = null;
   $('editor-title').textContent = 'Новое объявление';
   $('cancel-edit').hidden = true;
+  saveDraft.hidden = false;
   publishButton.textContent = 'Опубликовать';
   renderCompatibilityInputs();
   for (const { canvas } of draftPhotos) if (canvas) canvas.width = 0;
@@ -207,7 +209,7 @@ async function openDraft(id) {
     message(publishFeedback);
     editing = { id, revision: item.revision };
     for (const key of ['title', 'category', 'price', 'spec', 'description', 'telegram', 'status', 'condition', 'contents']) {
-      publish.elements[key].value = item[key] ?? '';
+      publish.elements[key].value = key === 'price' && !item.price ? '' : item[key] ?? '';
     }
     renderCompatibilityInputs(item.compatibility);
     for (const [index, src] of item.images.entries()) {
@@ -217,6 +219,7 @@ async function openDraft(id) {
     dirty = false;
     $('editor-title').textContent = 'Редактирование объявления';
     $('cancel-edit').hidden = false;
+    saveDraft.hidden = true;
     publishButton.textContent = 'Сохранить изменения';
     message(listFeedback);
   } catch (issue) {
@@ -307,7 +310,7 @@ async function addPhotos(files) {
   if (files.length > remaining) issues.push('Лимит — ' + maxPhotos + ' фото на объявление. Уберите один из кадров, чтобы добавить новый.');
   readingPhotos = true;
   photoInput.disabled = true;
-  publishButton.disabled = true;
+  publishButton.disabled = saveDraft.disabled = true;
   photoList.inert = true;
   $('logout').disabled = true;
   message(photoFeedback, 'Открываем фото…');
@@ -322,7 +325,7 @@ async function addPhotos(files) {
   renderPhotos();
   readingPhotos = false;
   photoInput.disabled = false;
-  publishButton.disabled = false;
+  publishButton.disabled = saveDraft.disabled = false;
   photoList.inert = false;
   $('logout').disabled = false;
   message(photoFeedback, issues.join(' ') || 'Добавлено фото: ' + draftPhotos.length + ' из ' + maxPhotos, Boolean(issues.length));
@@ -354,6 +357,7 @@ publish.addEventListener('submit', async (event) => {
     delete values[key];
   }
   const editingItem = editing;
+  const visibility = event.submitter?.value === 'draft' ? 'draft' : 'published';
   publishing = true;
   const controls = Array.from(publish.elements).filter((control) => !control.disabled);
   for (const control of controls) control.disabled = true;
@@ -384,14 +388,15 @@ publish.addEventListener('submit', async (event) => {
         throw Object.assign(issue, { field: 'photo' });
       }
     }
-    message(publishFeedback, editingItem ? 'Сохраняем изменения…' : 'Публикуем объявление…');
-    await post(editingItem ? 'edit' : 'publish', { ...values, photos, ...(editingItem || { id: listingId }) });
+    message(publishFeedback, editingItem || visibility === 'draft' ? 'Сохраняем объявление…' : 'Публикуем объявление…');
+    await post(editingItem ? 'edit' : 'publish', { ...values, photos, visibility, ...(editingItem || { id: listingId }) });
     published = true;
     listingId = crypto.randomUUID();
     resetDraft();
     dirty = false;
     if (!editingItem) page = 0;
-    message(publishFeedback, editingItem ? 'Изменения сохранены.' : 'Объявление опубликовано. Оно уже в каталоге.');
+    const success = editingItem ? 'Изменения сохранены.' : 'Объявление опубликовано. Оно уже в каталоге.';
+    message(publishFeedback, visibility === 'draft' ? 'Черновик сохранён.' : success);
     await loadList();
   } catch (issue) {
     if (issue.status === 401) sessionExpired();
@@ -406,6 +411,56 @@ publish.addEventListener('submit', async (event) => {
   if (published) ($('admin-list').querySelector('[data-edit="' + CSS.escape(editingItem?.id || '') + '"]') || $('listing-title')).focus();
 });
 
+const telegramDialog = $('telegram-draft');
+const telegramText = $('telegram-text');
+
+async function openTelegramDraft(item, button) {
+  button.disabled = true;
+  try {
+    const current = await request(base + '/listing?id=' + encodeURIComponent(item.id));
+    if (!current.published) throw new Error('Сначала опубликуйте объявление.');
+    const title = current.title + ' · ' + rubles(current.price);
+    const condition = conditions[current.condition];
+    const url = new URL('/part/' + item.id, location.origin);
+    telegramText.value = [
+      title,
+      statuses[current.status] || statuses.available,
+      condition && 'Состояние — ' + condition,
+      current.contents && 'Комплект — ' + current.contents,
+      current.spec,
+      current.description,
+      url.href,
+    ].filter(Boolean).join('\n\n');
+    const cover = current.images[0];
+    $('telegram-cover').hidden = !cover;
+    $('download-telegram').hidden = !cover;
+    if (cover) {
+      $('telegram-image').src = cover;
+      $('download-telegram').href = cover;
+    } else {
+      $('telegram-image').removeAttribute('src');
+      $('download-telegram').removeAttribute('href');
+    }
+    message($('telegram-feedback'));
+    telegramDialog.showModal();
+    telegramText.focus();
+  } catch (issue) {
+    if (issue.status === 401) sessionExpired();
+    else message(listFeedback, issue.message || 'Не удалось подготовить пост.', true);
+  } finally { button.disabled = false; }
+}
+
+$('copy-telegram').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(telegramText.value);
+    message($('telegram-feedback'), 'Текст скопирован.');
+  } catch {
+    telegramText.focus();
+    telegramText.select();
+    message($('telegram-feedback'), 'Текст выделен. Скопируйте его с клавиатуры.', true);
+  }
+});
+
 async function loadList(announcement = '', focusId = '') {
   $('admin-list').setAttribute('aria-busy', 'true');
   $('prev').disabled = $('next').disabled = true;
@@ -415,8 +470,8 @@ async function loadList(announcement = '', focusId = '') {
     const list = $('admin-list');
     const entries = data.items.map((item) => {
       const row = node('li');
-      const info = node('span', null, item.title + ' · ' + rubles(item.price));
-      info.append(node('small', 'listing-state', (statuses[item.status] || statuses.available) + ' · ' + (item.published ? 'На витрине' : 'Скрыто')));
+      const info = node('span', null, item.title + ' · ' + (item.price ? rubles(item.price) : 'Цена не указана'));
+      info.append(node('small', 'listing-state', item.draft ? 'Черновик' : (statuses[item.status] || statuses.available) + ' · ' + (item.published ? 'На витрине' : 'Скрыто')));
       const actions = node('div', 'listing-actions');
       const edit = node('button', 'button outline', 'Изменить');
       edit.type = 'button';
@@ -424,7 +479,14 @@ async function loadList(announcement = '', focusId = '') {
       edit.setAttribute('aria-label', 'Изменить — ' + item.title);
       edit.addEventListener('click', () => guardLeave(() => openDraft(item.id)));
       actions.append(edit);
-      const button = node('button', 'button outline', item.published ? 'Скрыть' : 'Вернуть');
+      if (item.published) {
+        const telegram = node('button', 'button outline', 'Подготовить пост');
+        telegram.type = 'button';
+        telegram.setAttribute('aria-label', 'Подготовить пост — ' + item.title);
+        telegram.addEventListener('click', () => openTelegramDraft(item, telegram));
+        actions.append(telegram);
+      }
+      const button = node('button', 'button outline', item.published ? 'Скрыть' : item.draft ? 'Опубликовать' : 'Вернуть');
       button.type = 'button';
       button.dataset.item = item.id;
       button.setAttribute('aria-label', button.textContent + ' — ' + item.title);
@@ -435,7 +497,12 @@ async function loadList(announcement = '', focusId = '') {
           await loadList(item.published ? 'Объявление скрыто.' : 'Объявление снова на витрине.', item.id);
         } catch (issue) {
           if (issue.status === 401) sessionExpired();
-          else message(listFeedback, issue.message || 'Не удалось изменить объявление.', true);
+          else if (issue.field === 'price' && item.draft) {
+            guardLeave(async () => {
+              await openDraft(item.id);
+              if (editing?.id === item.id) showError(publish, publishFeedback, issue);
+            });
+          } else message(listFeedback, issue.message || 'Не удалось изменить объявление.', true);
           button.disabled = false;
         }
       });

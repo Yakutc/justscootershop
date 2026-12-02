@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Объявления — Just Scooter Shop</title>
   <link rel="icon" href="/media/mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/style.css?listing=1">
-  <script type="module" src="ADMIN_CLIENT?listing=1"></script>
+  <link rel="stylesheet" href="/style.css?handoff=1">
+  <script type="module" src="ADMIN_CLIENT?handoff=1"></script>
 </head>
 <body>
   <header class="site-header"><div class="wrap header-inner"><a class="logo" href="/" aria-label="На витрину"><img src="/media/mark.svg" width="36" height="36" alt=""><span>JUST SCOOTER<span class="logo-shop">SHOP</span></span></a><a class="button outline leave" href="/">На витрину</a></div></header>
@@ -54,7 +54,10 @@
           <ol id="draft-photos" class="draft-photos" aria-label="Фотографии в объявлении"></ol>
         </div>
         <p id="publish-feedback" class="feedback" role="status"></p>
-        <button class="button primary" type="submit">Опубликовать</button>
+        <div class="editor-actions">
+          <button class="button primary" type="submit" value="published">Опубликовать</button>
+          <button id="save-draft" class="button outline" type="submit" value="draft">Сохранить в черновики</button>
+        </div>
       </form>
       <section class="panel" aria-labelledby="listing-title">
         <h2 id="listing-title" tabindex="-1">Объявления</h2>
@@ -64,6 +67,21 @@
       </section>
     </section>
   </main>
+  <dialog id="telegram-draft" aria-labelledby="telegram-title">
+    <div class="detail-body">
+      <h2 id="telegram-title">Пост для Telegram</h2>
+      <p class="description">Проверь текст, скопируй его и приложи обложку в канале магазина.</p>
+      <figure id="telegram-cover" class="telegram-cover" hidden><img id="telegram-image" alt="Обложка объявления"></figure>
+      <label class="telegram-draft-field">Текст поста <textarea id="telegram-text" rows="7"></textarea></label>
+      <div class="editor-actions">
+        <button id="copy-telegram" type="button" class="button primary">Скопировать текст</button>
+        <a id="download-telegram" class="button outline" href="/" download hidden>Скачать обложку</a>
+        <a class="button outline" href="https://t.me/justscootershop" target="_blank" rel="noopener">Открыть канал</a>
+      </div>
+      <p id="telegram-feedback" class="feedback" role="status"></p>
+      <form method="dialog"><button class="button outline" type="submit">Закрыть</button></form>
+    </div>
+  </dialog>
   <dialog id="leave-confirm" aria-labelledby="leave-title">
     <div class="detail-body">
       <h2 id="leave-title">Отменить несохранённые правки?</h2>

@@ -1,4 +1,4 @@
-import { categories, compatibilityByCategory, compatibilityFields, compatibilityLabel, conditions, node, request, rubles, statuses } from './shared.mjs?listing=1';
+import { categories, compatibilityByCategory, compatibilityFields, compatibilityLabel, conditions, node, request, rubles, statuses } from './shared.mjs?handoff=1';
 
 const $ = (id) => document.getElementById(id);
 const query = $('query');
@@ -128,6 +128,7 @@ function render() {
   const noun = {one: 'объявление', few: 'объявления', many: 'объявлений', other: 'объявления'}[new Intl.PluralRules('ru').select(count)];
   $('status').textContent = count ? count + ' ' + noun : items.length ? 'Ничего не найдено. Измените запрос или фильтры.' : 'Объявления скоро появятся.';
   $('more').hidden = count <= limit;
+  $('find-link').hidden = count > 0;
 }
 
 async function load() {
@@ -209,3 +210,24 @@ for (const button of document.querySelectorAll('[data-part]')) {
     }
   });
 }
+
+const findForm = $('find-form');
+for (const [value, label] of Object.entries(categories)) findForm.elements.category.add(new Option(label, value));
+$('find-link').addEventListener('click', () => {
+  if (!findForm.elements.category.value && category) findForm.elements.category.value = category;
+});
+findForm.elements.details.addEventListener('input', () => {
+  findForm.elements.details.setCustomValidity(findForm.elements.details.value.trim() ? '' : 'Укажи модель или размеры детали.');
+});
+findForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const values = new FormData(findForm);
+  const budget = values.get('budget');
+  const message = [
+    'Привет! Ищу деталь для трюкового самоката.',
+    categories[values.get('category')],
+    values.get('details').trim(),
+    budget ? 'Бюджет до ' + rubles(Number(budget)) : '',
+  ].filter(Boolean).join('\n');
+  location.assign('https://t.me/JSS_Admin?text=' + encodeURIComponent(message));
+});
