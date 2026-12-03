@@ -1,4 +1,4 @@
-import { categories, compatibilityByCategory, compatibilityFields, compatibilityLabel, conditions, node, request, rubles, statuses, telegramContact } from './shared.mjs?contact=1';
+import { categories, compatibilityByCategory, compatibilityFields, compatibilityLabel, conditions, node, photoCarousel, request, rubles, statuses, telegramContact } from './shared.mjs?catalog-swipe=1';
 
 const $ = (id) => document.getElementById(id);
 const query = $('query');
@@ -44,6 +44,7 @@ function media(src, alt = '') {
   const img = node('img');
   img.src = src;
   img.alt = alt;
+  img.draggable = false;
   img.loading = 'lazy';
   img.onerror = () => img.replaceWith(node('span', 'image-placeholder', 'Фото недоступно'));
   return img;
@@ -80,12 +81,59 @@ function renderCompatibility() {
   $('compatibility-filter').hidden = !keys.length || !ready;
 }
 
+function coverGallery(photos, title, href) {
+  const track = node('a', 'catalog-carousel is-carousel');
+  track.href = href;
+  track.tabIndex = -1;
+  track.setAttribute('aria-label', 'Открыть объявление — ' + title);
+  for (const source of photos) {
+    const slide = node('div', 'gallery-slide');
+    slide.append(media(source));
+    track.append(slide);
+  }
+
+  const controls = node('div', 'catalog-gallery-controls');
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', 'Фото — ' + title);
+  const previous = node('button', '', '‹');
+  previous.type = 'button';
+  previous.setAttribute('aria-label', 'Предыдущее фото');
+  const next = node('button', '', '›');
+  next.type = 'button';
+  next.setAttribute('aria-label', 'Следующее фото');
+  const count = node('span');
+  count.setAttribute('role', 'status');
+  controls.append(previous, count, next);
+
+  let active = 0;
+  function showPosition(index) {
+    active = index;
+    count.textContent = (index + 1) + ' / ' + photos.length;
+    previous.setAttribute('aria-disabled', String(index === 0));
+    next.setAttribute('aria-disabled', String(index === photos.length - 1));
+  }
+  const showPhoto = photoCarousel(track, showPosition);
+  showPosition(0);
+  previous.addEventListener('click', () => {
+    if (active > 0) showPhoto(active - 1);
+  });
+  next.addEventListener('click', () => {
+    if (active < photos.length - 1) showPhoto(active + 1);
+  });
+  return [track, controls];
+}
+
 function card(item) {
   const article = node('article', 'product');
   const photos = itemPhotos(item);
+  const href = '/part/' + item.id;
   const cover = node('div', 'product-cover' + (item.demo ? ' demo-photo' : ''));
-  cover.append(media(photos[0]));
-  if (photos.length > 1) cover.append(node('span', 'product-photo-count', photos.length + ' фото'));
+  if (photos.length > 1) {
+    cover.classList.add('has-gallery');
+    cover.append(...coverGallery(photos, item.title, href));
+  } else {
+    cover.append(media(photos[0]));
+  }
   const body = node('div', 'product-body');
   const meta = node('div', 'product-meta');
   meta.append(node('p', 'item-category', categories[item.category]));
@@ -101,7 +149,7 @@ function card(item) {
   if (item.contents) body.append(node('p', 'product-spec product-contents', 'Комплект: ' + item.contents));
   const bottom = node('div', 'product-bottom');
   const link = node('a', 'button outline card-action', 'Подробнее');
-  link.href = '/part/' + item.id;
+  link.href = href;
   link.setAttribute('aria-label', 'Подробнее — ' + item.title);
   bottom.append(node('strong', 'price', rubles(item.price)), link);
   body.append(bottom);

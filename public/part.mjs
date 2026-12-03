@@ -1,3 +1,5 @@
+import { photoCarousel } from './shared.mjs?catalog-swipe=1';
+
 const $ = (id) => document.getElementById(id);
 const thumbs = Array.from($('gallery-thumbs')?.children || []);
 const media = $('detail-media');
@@ -20,11 +22,6 @@ function selectPhoto(index) {
   }
 }
 
-function showPhoto(index) {
-  media.scrollLeft = slides[index].offsetLeft;
-  selectPhoto(index);
-}
-
 for (const slide of slides) {
   const image = slide.querySelector('img');
   function showUnavailable() {
@@ -37,22 +34,17 @@ for (const slide of slides) {
   else image.addEventListener('error', showUnavailable, { once: true });
 }
 
-for (const [index, button] of thumbs.entries()) button.addEventListener('click', () => showPhoto(index));
 if (slides.length > 1) {
-  media.addEventListener('scroll', () => {
-    const width = slides[0].getBoundingClientRect().width;
-    if (!width) return;
-    const index = Math.max(0, Math.min(slides.length - 1, Math.round(media.scrollLeft / width)));
-    if (index !== active) selectPhoto(index);
-  }, { passive: true });
+  const showPhoto = photoCarousel(media, selectPhoto);
+  for (const [index, button] of thumbs.entries()) button.addEventListener('click', () => showPhoto(index));
+  $('gallery-thumbs').addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    const next = (active + (event.key === 'ArrowLeft' ? -1 : 1) + thumbs.length) % thumbs.length;
+    showPhoto(next);
+    thumbs[next].focus();
+  });
 }
-$('gallery-thumbs')?.addEventListener('keydown', (event) => {
-  if (thumbs.length < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-  event.preventDefault();
-  const next = (active + (event.key === 'ArrowLeft' ? -1 : 1) + thumbs.length) % thumbs.length;
-  showPhoto(next);
-  thumbs[next].focus();
-});
 
 const copy = $('copy-part');
 if (copy && navigator.clipboard) {

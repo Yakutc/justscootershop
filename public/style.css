@@ -106,7 +106,35 @@ select { min-height: 42px; padding-right: 32px; font-size: .875rem; appearance: 
 .product-cover img, .detail-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .product-cover.demo-photo, .demo-photo .detail-media { background: linear-gradient(140deg, #e4eaf3, #aebfd8); }
 .product-cover.demo-photo img, .demo-photo .detail-media img { padding: 6%; }
-.product-photo-count { position: absolute; right: 7px; bottom: 7px; color: var(--ink); background: #091221; border: 1px solid #495a75; border-radius: 3px; padding: 2px 6px; font-size: .73rem; }
+.product-cover.has-gallery { z-index: 1; }
+.catalog-carousel { display: grid; position: absolute; inset: 0; }
+.catalog-gallery-controls {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: flex;
+  align-items: center;
+  background: #091221;
+  border: 1px solid #495a75;
+  border-radius: 4px;
+  font-size: .73rem;
+  font-variant-numeric: tabular-nums;
+}
+.catalog-gallery-controls button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 1.25rem;
+}
+.catalog-gallery-controls button:not([aria-disabled=true]):hover { background: #233554; }
+.catalog-gallery-controls button[aria-disabled=true] { color: var(--muted); opacity: .6; cursor: default; }
+.catalog-gallery-controls button:focus-visible { outline-offset: -2px; }
+.catalog-gallery-controls span { min-width: 24px; text-align: center; }
 .image-placeholder { color: var(--muted); font-size: .875rem; }
 .demo-photo .image-placeholder { color: #23375a; }
 .product-body { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 14px; }
@@ -133,7 +161,7 @@ dialog { width: min(510px, calc(100% - 26px)); max-height: 90dvh; padding: 0; bo
 dialog::backdrop { background: #030712cf; }
 .detail-gallery { min-width: 0; background: #091220; }
 .detail-media { height: min(60vh, 570px); min-height: 230px; }
-.detail-media.is-carousel {
+.is-carousel {
   grid-auto-flow: column;
   grid-auto-columns: 100%;
   overflow-x: auto;
