@@ -13,7 +13,7 @@ for (const file of files.filter((entry) => entry.isFile())) {
   assets[key] = (await readFile(filename)).toString('base64');
 }
 const shared = await import('../public/shared.mjs');
-const serverConstants = ['categories', 'maxPhotos', 'galleryPhotoLimit', 'statuses', 'conditions', 'compatibilityByCategory', 'compatibilityFields'];
+const serverConstants = ['categories', 'maxPhotos', 'galleryPhotoLimit', 'statuses', 'conditions', 'compatibilityByCategory', 'compatibilityFields', 'telegramContact'];
 const { demoItems } = await import('../demo.mjs');
 const app = (await readFile(new URL('worker/index.js', root), 'utf8')).replace('export default {', 'const app = {');
 const listing = (await readFile(new URL('listing.mjs', root), 'utf8'))

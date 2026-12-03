@@ -24,6 +24,7 @@ export const compatibilityLabel = (key, value) => {
   return values + (compatibilityFields[key].unit ? ' ' + compatibilityFields[key].unit : '');
 };
 export const channel = 'https://t.me/justscootershop';
+export const telegramContact = 'https://t.me/Dragonnn6666';
 const money = new Intl.NumberFormat('ru-RU');
 export const rubles = (price) => money.format(price) + ' ₽';
 

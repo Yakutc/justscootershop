@@ -1,4 +1,4 @@
-import { categories, statuses, conditions, compatibilityFields, compatibilityLabel, rubles } from './public/shared.mjs';
+import { categories, statuses, conditions, compatibilityFields, compatibilityLabel, rubles, telegramContact } from './public/shared.mjs';
 
 export const partPath = /^\/part\/([a-f0-9-]{36}|demo-[0-9]+)$/;
 const partEscape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) =>
@@ -31,12 +31,10 @@ function partGallery(item) {
 function partContact(item, url) {
   if (item.demo) return '<a class="button primary" href="https://t.me/justscootershop">Канал магазина</a>';
   if (item.status === 'sold') return '<a class="button outline" href="/#catalog">Посмотреть другие детали</a>';
-  const handle = item.telegram?.match(/^https:\/\/t\.me\/([a-z0-9_]+)$/i)?.[1];
-  const username = handle && handle.toLowerCase() !== 'justscootershop' ? handle : 'JSS_Admin';
   const text = encodeURIComponent('Привет! Хочу уточнить по детали «' + item.title + '».\n' + url);
-  const post = item.telegram && !handle
+  const post = /^https:\/\/t\.me\/[a-z0-9_]+\/[1-9]\d*$/i.test(item.telegram || '')
     ? `<a class="part-post" href="${partEscape(item.telegram)}" target="_blank" rel="noopener">Пост в Telegram</a>` : '';
-  return `<a class="button primary" href="https://t.me/${username}?text=${text}" target="_blank" rel="noopener"><span class="icon plane" aria-hidden="true"></span>Спросить о детали</a>${post}`;
+  return `<a class="button primary" href="${telegramContact}?text=${text}" target="_blank" rel="noopener"><span class="icon plane" aria-hidden="true"></span>Спросить о детали</a>${post}`;
 }
 
 export function renderPart(template, item, origin) {

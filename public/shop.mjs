@@ -1,4 +1,4 @@
-import { categories, compatibilityByCategory, compatibilityFields, compatibilityLabel, conditions, node, request, rubles, statuses } from './shared.mjs?handoff=1';
+import { categories, compatibilityByCategory, compatibilityFields, compatibilityLabel, conditions, node, request, rubles, statuses, telegramContact } from './shared.mjs?contact=1';
 
 const $ = (id) => document.getElementById(id);
 const query = $('query');
@@ -229,5 +229,5 @@ findForm.addEventListener('submit', (event) => {
     values.get('details').trim(),
     budget ? 'Бюджет до ' + rubles(Number(budget)) : '',
   ].filter(Boolean).join('\n');
-  location.assign('https://t.me/JSS_Admin?text=' + encodeURIComponent(message));
+  location.assign(telegramContact + '?text=' + encodeURIComponent(message));
 });
