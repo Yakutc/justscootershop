@@ -117,24 +117,24 @@ select { min-height: 42px; padding-right: 32px; font-size: .875rem; appearance: 
   background: #091221;
   border: 1px solid #495a75;
   border-radius: 4px;
-  font-size: .73rem;
+  font-size: .7rem;
   font-variant-numeric: tabular-nums;
 }
 .catalog-gallery-controls button {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 32px;
+  width: 28px;
+  height: 26px;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--ink);
-  font-size: 1.25rem;
+  font-size: 1.125rem;
 }
 .catalog-gallery-controls button:not([aria-disabled=true]):hover { background: #233554; }
 .catalog-gallery-controls button[aria-disabled=true] { color: var(--muted); opacity: .6; cursor: default; }
 .catalog-gallery-controls button:focus-visible { outline-offset: -2px; }
-.catalog-gallery-controls span { min-width: 24px; text-align: center; }
+.catalog-gallery-controls span { min-width: 22px; text-align: center; }
 .image-placeholder { color: var(--muted); font-size: .875rem; }
 .demo-photo .image-placeholder { color: #23375a; }
 .product-body { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 14px; }
