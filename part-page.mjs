@@ -7,6 +7,9 @@ const partEscape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) =>
 function partGallery(item) {
   const sources = item.images || [item.image].filter(Boolean);
   if (!sources.length) return '';
+  const slides = sources.map((src, index) =>
+    `<div class="gallery-slide"${index ? ' aria-hidden="true"' : ''}><img src="${partEscape(src)}" alt="${partEscape(item.title)} — фото ${index + 1}" draggable="false" ${index ? 'loading="lazy"' : 'fetchpriority="high"'}></div>`
+  ).join('');
   const thumbnails = sources.map((src, index) => {
     const caption = item.captions?.[index] || '';
     const name = caption ? 'Фото ' + (index + 1) + ' — ' + caption : 'Фото ' + (index + 1);
@@ -15,7 +18,7 @@ function partGallery(item) {
   const firstCaption = item.captions?.[0] || '';
   return `<section class="detail-gallery ${item.demo ? 'demo-photo' : ''}" aria-label="Фотографии детали">
     <figure class="part-figure">
-      <div id="detail-media" class="detail-media"><img src="${partEscape(sources[0])}" alt="${partEscape(item.title)} — фото 1" fetchpriority="high"></div>
+      <div id="detail-media" class="detail-media${sources.length > 1 ? ' is-carousel' : ''}">${slides}</div>
       <figcaption id="gallery-caption"${firstCaption ? '' : ' hidden'}>${partEscape(firstCaption)}</figcaption>
     </figure>
     <div class="gallery-tools">
