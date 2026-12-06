@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090e18">
+  <meta name="theme-color" content="#0b1020">
   <meta name="description" content="Каталог запчастей для трюковых самокатов Just Scooter Shop. Колёса, зажимы, вилки, деки и другие комплектующие.">
   <title>JUST SCOOTER SHOP — запчасти для трюковых самокатов</title>
   <link rel="icon" href="/media/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css?catalog-swipe=2">
-  <script type="module" src="/shop.mjs?catalog-swipe=1"></script>
+  <link rel="stylesheet" href="/storefront.css?v=1">
+  <script type="module" src="/shop.mjs?storefront=1"></script>
 </head>
-<body>
+<body class="storefront">
   <a class="skip" href="#catalog">Перейти к каталогу</a>
   <header class="site-header">
     <div class="wrap header-inner">
@@ -23,16 +24,16 @@
     <div class="wrap">
       <section class="hero" aria-labelledby="headline">
         <div class="hero-copy">
-          <p class="eyebrow">Магазин б/у запчастей</p>
-          <h1 id="headline">Железо<br><em>для трюков.</em></h1>
-          <p class="hero-intro">Детали для трюковых самокатов.<br>Подбери железо под свой сетап.</p>
-          <a class="button primary" href="#catalog">Смотреть каталог <span class="catalog-arrow" aria-hidden="true"></span></a>
+          <p class="eyebrow">Б/у запчасти</p>
+          <h1 id="headline">Детали для<br>трюковых<br><em>самокатов.</em></h1>
+          <p class="hero-intro">Колёса, деки, вилки и зажимы. Найди нужную деталь под свой сетап.</p>
+          <a class="button primary" href="#catalog">Открыть каталог <span aria-hidden="true">↓</span></a>
         </div>
-        <div class="specimen" aria-label="Обзор моделей деталей">
-          <div class="specimen-frame">
+        <div class="specimen" aria-label="Примеры деталей">
+          <div class="specimen-frame" data-specimen="wheels">
             <div class="target-rings" aria-hidden="true"></div>
             <img id="specimen-photo" src="/media/wheel.webp" alt="Пара колёс Root Industries Lotus" width="720" height="425" fetchpriority="high">
-            <div class="plate"><span id="specimen-series">ROOT INDUSTRIES</span><strong id="specimen-model">Lotus</strong></div>
+            <div class="plate"><span id="specimen-series">Root Industries</span><strong id="specimen-model">Lotus</strong></div>
             <span class="measure" id="specimen-spec">110 × 24 мм</span>
           </div>
           <div class="specimen-picker" aria-label="Выбрать деталь">
@@ -46,7 +47,7 @@
       </section>
       <section id="catalog" class="catalog" aria-labelledby="catalog-title">
         <div class="catalog-heading">
-          <div><h2 id="catalog-title">Каталог деталей</h2><p id="catalog-caption">Б/у запчасти и комплектующие</p></div>
+          <div><h2 id="catalog-title">Каталог</h2><p id="catalog-caption" hidden>Демонстрационные объявления</p></div>
           <div class="search"><span class="icon magnify" aria-hidden="true"></span><input id="query" type="search" aria-label="Поиск по каталогу" placeholder="Поиск по каталогу" maxlength="100"><button id="clear" class="icon-button" aria-label="Очистить поиск" title="Очистить поиск" hidden>×</button></div>
         </div>
         <div class="catalog-controls">
@@ -82,7 +83,7 @@
         </form>
       </section>
       <section id="order" class="order" aria-labelledby="order-title">
-        <div><h2 id="order-title">Как заказать</h2><p>Выбери деталь и уточни наличие, состояние и доставку у администратора в Telegram. Объявления об обмене и продаже публикуем в канале.</p></div>
+        <div><h2 id="order-title">Как заказать</h2><p>Выбери деталь и напиши в Telegram. Администратор уточнит наличие, состояние и доставку.</p></div>
         <a class="button outline" href="https://t.me/Dragonnn6666" target="_blank" rel="noopener"><span class="icon plane" aria-hidden="true"></span>Написать администратору</a>
       </section>
     </div>

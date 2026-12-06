@@ -185,7 +185,7 @@ async function load() {
   try {
     const data = await request('/api/products');
     items = data.items;
-    if (data.demo) $('catalog-caption').textContent = 'Демонстрационные объявления';
+    $('catalog-caption').hidden = !data.demo;
     ready = true;
     renderFilters();
     renderCompatibility();
@@ -243,17 +243,32 @@ const specimens = {
   clamps: ['Root Industries', 'AIR SCS', 'SCS · 4 болта', 'clamp', 'Зажим'],
 };
 
-for (const button of document.querySelectorAll('[data-part]')) {
-  button.addEventListener('click', () => {
+const specimenButtons = document.querySelectorAll('[data-part]');
+const specimenPhoto = $('specimen-photo');
+let specimenRequest = 0;
+
+for (const button of specimenButtons) {
+  button.addEventListener('click', async () => {
+    const sequence = ++specimenRequest;
+    if (button.getAttribute('aria-pressed') === 'true') return;
     const [brand, model, spec, file, label] = specimens[button.dataset.part];
-    const photo = $('specimen-photo');
-    photo.src = '/media/' + file + '.webp';
-    photo.alt = [label, brand, model].join(' ');
+    const next = new Image();
+    next.src = '/media/' + file + '.webp';
+    try {
+      await next.decode();
+    } catch {
+      if (sequence === specimenRequest) $('specimen-announcement').textContent = 'Фото детали недоступно.';
+      return;
+    }
+    if (sequence !== specimenRequest) return;
+    specimenPhoto.src = next.src;
+    specimenPhoto.alt = [label, brand, model].join(' ');
+    specimenPhoto.parentElement.dataset.specimen = button.dataset.part;
     $('specimen-series').textContent = brand;
     $('specimen-model').textContent = model;
     $('specimen-spec').textContent = spec;
     $('specimen-announcement').textContent = [brand, model, spec].join(', ');
-    for (const other of button.parentElement.children) {
+    for (const other of specimenButtons) {
       other.setAttribute('aria-pressed', String(other === button));
     }
   });
