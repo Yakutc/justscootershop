@@ -28,6 +28,13 @@
 2. Задайте `JSS_ORIGIN=https://ваш-домен` и запустите `npm start`. Объявления и фото хранятся в SQLite в `data/`.
 3. Направьте HTTPS-трафик с домена на `127.0.0.1:3000` через Nginx или Caddy. Проверьте доступность домена из российских сетей.
 
+## Фотографии витрины
+
+- [Ethic Atlas 110, чёрное колесо](https://www.hellride.ru/catalog/zapchasti-dlya-tryukovyh-samokatov/kolesa/koleso-dlya-samokata-ethic-atlas-110/8105)
+- [Ethic Pandemonium V2 460, полированная дека](https://www.hellride.ru/catalog/zapchasti-dlya-tryukovyh-samokatov/deki/deka-ethic-pandemonium-v2-460-polirovannyi/5939)
+- [Racy Lite V3 SCS / HIC, чёрная вилка](https://www.hellride.ru/catalog/zapchasti-dlya-tryukovyh-samokatov/vilki/vilka-racy-light-v3-scs-hic-cernyi/4878)
+- [Ethic Sylphe Double V2 34,9, чёрный зажим](https://www.hellride.ru/catalog/zapchasti-dlya-tryukovyh-samokatov/zazimy/zazim-ethic-sylphe-double-v2-349-hic/8102)
+
 ## Фотографии демонстрационного каталога
 
 - [Root Industries Lotus 110 мм Black / Blu-Ray](https://rootindustries.com/products/root-industries-lotus-wheels-110mm-black-blueray)

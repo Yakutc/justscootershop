@@ -237,10 +237,10 @@ window.addEventListener('popstate', () => {
 });
 
 const specimens = {
-  wheels: ['Root Industries', 'Lotus', '110 × 24 мм', 'wheel', 'Пара колёс'],
-  decks: ['Ethic DTC', 'Erawan V2', '8 STD', 'deck', 'Дека'],
-  forks: ['Ethic DTC', 'Legion V2', 'IHC · 8 STD', 'fork', 'Вилка'],
-  clamps: ['Root Industries', 'AIR SCS', 'SCS · 4 болта', 'clamp', 'Зажим'],
+  wheels: ['Ethic DTC', 'Atlas', '110 мм', 'atlas', 'Колесо'],
+  decks: ['Ethic DTC', 'Pandemonium V2', '460 мм · Raw', 'panda', 'Дека'],
+  forks: ['Racy', 'Lite V3', 'SCS / HIC', 'racy', 'Вилка'],
+  clamps: ['Ethic DTC', 'Sylphe Double V2', '34,9 мм · HIC', 'sylphe', 'Зажим'],
 };
 
 const specimenButtons = document.querySelectorAll('[data-part]');
@@ -253,7 +253,7 @@ for (const button of specimenButtons) {
     if (button.getAttribute('aria-pressed') === 'true') return;
     const [brand, model, spec, file, label] = specimens[button.dataset.part];
     const next = new Image();
-    next.src = '/media/' + file + '.webp';
+    next.src = '/media/specimen-' + file + '.webp';
     try {
       await next.decode();
     } catch {
@@ -263,7 +263,6 @@ for (const button of specimenButtons) {
     if (sequence !== specimenRequest) return;
     specimenPhoto.src = next.src;
     specimenPhoto.alt = [label, brand, model].join(' ');
-    specimenPhoto.parentElement.dataset.specimen = button.dataset.part;
     $('specimen-series').textContent = brand;
     $('specimen-model').textContent = model;
     $('specimen-spec').textContent = spec;

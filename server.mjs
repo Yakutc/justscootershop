@@ -48,7 +48,8 @@ db.exec(`
 `);
 const images = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 const fileTypes = { ...images, '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2' };
-const assets = new Set(['/style.css', '/storefront.css', '/fonts/inter-cyrillic.woff2', '/fonts/inter-latin.woff2', '/shop.mjs', '/shared.mjs', '/photo.mjs', '/part.mjs', '/media/mark.svg', '/media/wheel.webp', '/media/deck.webp', '/media/fork.webp', '/media/clamp.webp']);
+const assets = new Set(['/style.css', '/storefront.css', '/fonts/inter-cyrillic.woff2', '/fonts/inter-latin.woff2', '/shop.mjs', '/shared.mjs', '/photo.mjs', '/part.mjs', '/media/mark.svg', '/media/wheel.webp', '/media/deck.webp', '/media/fork.webp', '/media/clamp.webp',
+  '/media/specimen-atlas.webp', '/media/specimen-panda.webp', '/media/specimen-racy.webp', '/media/specimen-sylphe.webp']);
 
 function reply(res, status, value, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
