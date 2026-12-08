@@ -66,6 +66,10 @@
   overflow: hidden;
   background: #131d35;
 }
+.storefront .specimen-track {
+  display: grid;
+  position: relative;
+}
 .storefront .specimen-frame {
   height: clamp(285px, 34vw, 480px);
   min-height: 0;
@@ -81,7 +85,7 @@
 }
 .storefront .target-rings::before, .storefront .target-rings::after { border-color: #dfe7ff26; }
 .storefront .target-rings::after { inset: -13%; }
-.storefront #specimen-photo {
+.storefront .specimen-frame > img {
   inset: 1% 3% auto;
   width: 94%;
   height: 83%;
@@ -164,7 +168,7 @@
   .storefront .hero { grid-template-columns: 1fr; gap: 27px; padding-block: 29px; }
   .storefront .hero h1 { font-size: clamp(3.2rem, 10.1vw, 5.2rem); }
   .storefront .specimen-frame { height: clamp(235px, 56vw, 390px); }
-  .storefront #specimen-photo { inset-block-start: 2%; height: 75%; }
+  .storefront .specimen-frame > img { inset-block-start: 2%; height: 75%; }
   .storefront .catalog-heading { align-items: start; gap: 13px; }
   .storefront .search { flex-basis: auto; width: 100%; }
   .storefront .part-detail .detail-gallery { border-radius: 10px; }

@@ -8,8 +8,8 @@
   <title>JUST SCOOTER SHOP — запчасти для трюковых самокатов</title>
   <link rel="icon" href="/media/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css?catalog-swipe=2">
-  <link rel="stylesheet" href="/storefront.css?v=2">
-  <script type="module" src="/shop.mjs?storefront=2"></script>
+  <link rel="stylesheet" href="/storefront.css?v=3">
+  <script type="module" src="/shop.mjs?storefront=3"></script>
 </head>
 <body class="storefront">
   <a class="skip" href="#catalog">Перейти к каталогу</a>
@@ -30,17 +30,37 @@
           <a class="button primary" href="#catalog">Открыть каталог <span aria-hidden="true">↓</span></a>
         </div>
         <div class="specimen" aria-label="Примеры деталей">
-          <div class="specimen-frame">
-            <div class="target-rings" aria-hidden="true"></div>
-            <img id="specimen-photo" src="/media/specimen-atlas.webp" alt="Колесо Ethic DTC Atlas" width="960" height="640" fetchpriority="high">
-            <div class="plate"><span id="specimen-series">Ethic DTC</span><strong id="specimen-model">Atlas</strong></div>
-            <span class="measure" id="specimen-spec">110 мм</span>
+          <div id="specimen-track" class="specimen-track is-carousel">
+            <div class="specimen-frame gallery-slide">
+              <div class="target-rings" aria-hidden="true"></div>
+              <img src="/media/specimen-atlas.webp" alt="Колесо Ethic DTC Atlas" width="960" height="640" fetchpriority="high" draggable="false">
+              <div class="plate"><span>Ethic DTC</span><strong>Atlas</strong></div>
+              <span class="measure">110 мм</span>
+            </div>
+            <div class="specimen-frame gallery-slide" aria-hidden="true">
+              <div class="target-rings" aria-hidden="true"></div>
+              <img src="/media/specimen-panda.webp" alt="Дека Ethic DTC Pandemonium V2" width="960" height="640" loading="lazy" decoding="async" draggable="false">
+              <div class="plate"><span>Ethic DTC</span><strong>Pandemonium V2</strong></div>
+              <span class="measure">460 мм · Raw</span>
+            </div>
+            <div class="specimen-frame gallery-slide" aria-hidden="true">
+              <div class="target-rings" aria-hidden="true"></div>
+              <img src="/media/specimen-racy.webp" alt="Вилка Racy Lite V3" width="848" height="848" loading="lazy" decoding="async" draggable="false">
+              <div class="plate"><span>Racy</span><strong>Lite V3</strong></div>
+              <span class="measure">SCS / HIC</span>
+            </div>
+            <div class="specimen-frame gallery-slide" aria-hidden="true">
+              <div class="target-rings" aria-hidden="true"></div>
+              <img src="/media/specimen-sylphe.webp" alt="Зажим Ethic DTC Sylphe Double V2" width="960" height="640" loading="lazy" decoding="async" draggable="false">
+              <div class="plate"><span>Ethic DTC</span><strong>Sylphe Double V2</strong></div>
+              <span class="measure">34,9 мм · HIC</span>
+            </div>
           </div>
           <div class="specimen-picker" aria-label="Выбрать деталь">
-            <button type="button" data-part="wheels" aria-pressed="true">Колёса</button>
-            <button type="button" data-part="decks" aria-pressed="false">Дека</button>
-            <button type="button" data-part="forks" aria-pressed="false">Вилка</button>
-            <button type="button" data-part="clamps" aria-pressed="false">Зажим</button>
+            <button type="button" aria-controls="specimen-track" aria-pressed="true">Колёса</button>
+            <button type="button" aria-controls="specimen-track" aria-pressed="false">Дека</button>
+            <button type="button" aria-controls="specimen-track" aria-pressed="false">Вилка</button>
+            <button type="button" aria-controls="specimen-track" aria-pressed="false">Зажим</button>
           </div>
           <span id="specimen-announcement" class="sr-only" role="status"></span>
         </div>

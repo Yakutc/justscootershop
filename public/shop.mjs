@@ -236,42 +236,19 @@ window.addEventListener('popstate', () => {
   render();
 });
 
-const specimens = {
-  wheels: ['Ethic DTC', 'Atlas', '110 мм', 'atlas', 'Колесо'],
-  decks: ['Ethic DTC', 'Pandemonium V2', '460 мм · Raw', 'panda', 'Дека'],
-  forks: ['Racy', 'Lite V3', 'SCS / HIC', 'racy', 'Вилка'],
-  clamps: ['Ethic DTC', 'Sylphe Double V2', '34,9 мм · HIC', 'sylphe', 'Зажим'],
-};
-
-const specimenButtons = document.querySelectorAll('[data-part]');
-const specimenPhoto = $('specimen-photo');
-let specimenRequest = 0;
-
-for (const button of specimenButtons) {
-  button.addEventListener('click', async () => {
-    const sequence = ++specimenRequest;
-    if (button.getAttribute('aria-pressed') === 'true') return;
-    const [brand, model, spec, file, label] = specimens[button.dataset.part];
-    const next = new Image();
-    next.src = '/media/specimen-' + file + '.webp';
-    try {
-      await next.decode();
-    } catch {
-      if (sequence === specimenRequest) $('specimen-announcement').textContent = 'Фото детали недоступно.';
-      return;
-    }
-    if (sequence !== specimenRequest) return;
-    specimenPhoto.src = next.src;
-    specimenPhoto.alt = [label, brand, model].join(' ');
-    $('specimen-series').textContent = brand;
-    $('specimen-model').textContent = model;
-    $('specimen-spec').textContent = spec;
-    $('specimen-announcement').textContent = [brand, model, spec].join(', ');
-    for (const other of specimenButtons) {
-      other.setAttribute('aria-pressed', String(other === button));
-    }
+const specimenTrack = $('specimen-track');
+const specimenButtons = document.querySelectorAll('.specimen-picker button');
+const showSpecimen = photoCarousel(specimenTrack, (index) => {
+  specimenButtons.forEach((button, position) => {
+    button.setAttribute('aria-pressed', String(position === index));
+    specimenTrack.children[position].setAttribute('aria-hidden', String(position !== index));
   });
-}
+  const selected = specimenTrack.children[index];
+  $('specimen-announcement').textContent = selected.querySelector('img').alt + ', ' + selected.querySelector('.measure').textContent;
+});
+specimenButtons.forEach((button, index) => {
+  button.addEventListener('click', () => showSpecimen(index));
+});
 
 const findForm = $('find-form');
 for (const [value, label] of Object.entries(categories)) findForm.elements.category.add(new Option(label, value));
